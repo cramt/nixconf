@@ -178,8 +178,7 @@
             default = null;
             description = ''
               bcrypt hash of the push password, from `caddy hash-password`. A
-              hash, not a secret, so it lives in the store like btopttyd's does
-              -- the password itself comes from op-secrets on each agent.
+              hash, not a secret, so it can live in the store -- the password itself comes from op-secrets on each agent.
             '';
           };
         };

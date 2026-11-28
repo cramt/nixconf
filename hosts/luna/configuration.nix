@@ -122,8 +122,6 @@
       grafana.enable = true;
       # Prometheus alerts as Discord DMs from yelliv.
       alerts.enable = true;
-      garage.enable = false;
-      btopttyd.enable = false;
       caddy = {
         enable = true;
         cacheVolume = "/pool/configs/caddy-cache";
@@ -139,11 +137,6 @@
         enable = false;
         dataVolume = "/pool/configs/foundryvtt_a";
       };
-      homelab_system_controller = {
-        enable = false;
-        databaseUrl = "sqlite:/pool/homelab_discord_bot.db?mode=rwc";
-      };
-      open-webui.enable = false;
       postgres = {
         dataDir = "/pool/pgsql";
       };
