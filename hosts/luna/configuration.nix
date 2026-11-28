@@ -105,10 +105,6 @@
         user.hashedPassword = "$argon2id$v=19$m=65536,t=3,p=4$fT170oQb3iDhmNYoqCpTZA$80k++XmJ8d5NRibh16c7CZXOwTHnemn3IZDIoFj2SS0";
       };
       recyclarr.enable = true;
-      cleanuparr = {
-        enable = true;
-        dataVolume = "/pool/configs/cleanuparr";
-      };
       # Fleet metrics land here: luna is the always-on host and the only one
       # running caddy, which is what the roaming agents push through.
       metrics.server = {
@@ -126,8 +122,6 @@
       grafana.enable = true;
       # Prometheus alerts as Discord DMs from yelliv.
       alerts.enable = true;
-      garage.enable = false;
-      btopttyd.enable = false;
       caddy = {
         enable = true;
         cacheVolume = "/pool/configs/caddy-cache";
@@ -143,11 +137,6 @@
         enable = false;
         dataVolume = "/pool/configs/foundryvtt_a";
       };
-      homelab_system_controller = {
-        enable = false;
-        databaseUrl = "sqlite:/pool/homelab_discord_bot.db?mode=rwc";
-      };
-      open-webui.enable = false;
       postgres = {
         dataDir = "/pool/pgsql";
       };

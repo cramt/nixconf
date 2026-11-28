@@ -7,6 +7,35 @@
 # worth keeping into here. Every option, with comments:
 # https://github.com/by-architect/Nixup/blob/main/templates/default/configuration.nix
 { lib, pkgs, ... }:
+let
+  # Magisk modules for passing Play Integrity (Google Wallet, MobilePay/Vipps,
+  # bank apps) on a rooted phone. Plain release zips, pinned by hash and fetched
+  # like any store path (CI prebuilds the phone-phobos closure into hestia).
+  #
+  # The bootloader is unlocked (ro.boot.verifiedbootstate=orange), so the ceiling
+  # is MEETS_DEVICE_INTEGRITY — enough for MobilePay. STRONG won't pass without a
+  # locked bootloader + a keybox (TrickyStore), which isn't set up here.
+  #
+  # Google bans Play Integrity Fix's spoofed fingerprint from time to time; when
+  # the verdict starts failing again, bump this to the newest release.
+  playIntegrityFix = pkgs.fetchurl {
+    url = "https://github.com/osm0sis/PlayIntegrityFork/releases/download/v19/PlayIntegrityFork-v19.zip";
+    hash = "sha256-g7TV8ydDgFxbWmk2HXO4q5wJUyXiTyBxGvoavqg3tY8=";
+  };
+  # Hides root from the apps on the DenyList; leave "Enforce DenyList" off.
+  shamiko = pkgs.fetchurl {
+    url = "https://github.com/LSPosed/LSPosed.github.io/releases/download/shamiko-414/Shamiko-v1.2.5-414-release.zip";
+    hash = "sha256-MI0xsvUqgOSetY9GvEx2SmWIp55LjRAbRIYIMgI/iLQ=";
+  };
+  # Standalone Zygisk implementation (LSPosed devs) that hides its own injection
+  # better than Magisk's built-in Zygisk — needed against Promon-shielded apps
+  # (MobilePay/Vipps) that crash on detecting the injection. It REPLACES Magisk's
+  # Zygisk, so `myNixup.magisk.zygisk = false` disables the built-in one.
+  zygiskNext = pkgs.fetchurl {
+    url = "https://github.com/Dr-TSNG/ZygiskNext/releases/download/v1.5.3/Zygisk-Next-1.5.3-880-22a1bf5-release.zip";
+    hash = "sha256-GGoKJsn8uJWvGVS0LegxQzwj1y0b0HWLmGBpFUNZ22c=";
+  };
+in
 {
   # OnePlus's system-app preloads, removed for the user with their data kept:
   # drop one from the list and the next build reinstalls it as it was. Only apps
@@ -114,6 +143,31 @@
       cat "$f.new" > "$f" && rm "$f.new"
       echo "keypress vibration off"
     '';
+  };
+
+  # Pass Play Integrity so MobilePay (and Google Wallet) run with root present.
+  # Zygisk + Shamiko + Play Integrity Fix, and the DenyList naming the apps to
+  # hide root from. See modules/phone/magisk.nix. After a build that changes any
+  # of this, reboot the phone; then confirm DEVICE_INTEGRITY in a checker and, if
+  # MobilePay had already failed once, clear its data.
+  myNixup.magisk = {
+    # Off: Zygisk Next (below) provides Zygisk instead, and the two can't both run.
+    zygisk = false;
+    # On: makes magiskd unmount Magisk's + Nixup's mounts from denylisted apps'
+    # namespaces at spawn, so MobilePay's Promon shield can't see them and crash.
+    # Shamiko's own unmount didn't fire under Zygisk Next here; see magisk.nix.
+    enforceDenylist = true;
+    denylist = [
+      "dk.danskebank.mobilepay"
+      "dk.mitid.app.android"
+      "com.google.android.gms"
+      "com.android.vending"
+    ];
+    modules = {
+      inherit shamiko;
+      zygisknext = zygiskNext;
+      playintegrityfix = playIntegrityFix;
+    };
   };
 
   environment.systemPackages = with pkgs; [

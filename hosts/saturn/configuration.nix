@@ -189,10 +189,6 @@ in {
         enable = false;
         dataVolume = "/mnt/amirani/configs/foundryvtt_a";
       };
-      homelab_system_controller = {
-        enable = false;
-        databaseUrl = "sqlite:/mnt/amirani/homelab_discord_bot.db?mode=rwc";
-      };
     };
   };
 
