@@ -1,18 +1,5 @@
 {
   "pins": {
-    "NonSteamLaunchers": {
-      "type": "Git",
-      "repository": {
-        "type": "GitHub",
-        "owner": "moraroy",
-        "repo": "NonSteamLaunchers-On-Steam-Deck"
-      },
-      "branch": "main",
-      "submodules": false,
-      "revision": "5a51dc97822306c1c3625154a8c08deb58abaee6",
-      "url": "https://github.com/moraroy/NonSteamLaunchers-On-Steam-Deck/archive/5a51dc97822306c1c3625154a8c08deb58abaee6.tar.gz",
-      "hash": "sha256-d1AzM8xOlj2IK+qOLi5wM3smN9TyBZxXFISABd62ybg="
-    },
     "darkmingo-cockatrice-theme": {
       "type": "Git",
       "repository": {
@@ -25,13 +12,6 @@
       "revision": "46a2840a975f4564037dadd9f9e5a04fcab61881",
       "url": "https://github.com/mingomongo/DarkMingo-Theme-for-Cockatrice/archive/46a2840a975f4564037dadd9f9e5a04fcab61881.tar.gz",
       "hash": "sha256-FChGD7i8ybRYbHu5mHg+HQM1XVwMOtjWmkc2qH+gcxM="
-    },
-    "itzg/minecraft-server": {
-      "type": "Container",
-      "image_name": "itzg/minecraft-server",
-      "image_tag": "java8",
-      "image_digest": "sha256:0c2235209b6774892af89430f1f40479dcd8c2d04cf3d47b7df8922d0574cdb2",
-      "hash": "sha256-Krd2Mhs508Fwgik7Rqnobi9IOHMVjIgz5opVLudJ5kc="
     },
     "nixpkgs": {
       "type": "Channel",
@@ -52,13 +32,6 @@
       "revision": "1c3e663d838f3874a179d57c5643a9a87c2bc1e1",
       "url": "https://github.com/bearcove/vixen-zed/archive/1c3e663d838f3874a179d57c5643a9a87c2bc1e1.tar.gz",
       "hash": "sha256-1PiDNNOT5fOWpE4wqlbDM5yuUkSK7En8CoVmtZlE7jg="
-    },
-    "wolveix/satisfactory-server": {
-      "type": "Container",
-      "image_name": "wolveix/satisfactory-server",
-      "image_tag": "latest",
-      "image_digest": "sha256:e33f39a824fa2093e1e2e27954be8df0f7276a816d93f5da8cdc1ddcd0d8e4d6",
-      "hash": "sha256-YdbRh7zpkVg/+o6IU8+QgA9gGaCU/hmTLbzQd566pZE="
     },
     "zed-spade": {
       "type": "Git",
