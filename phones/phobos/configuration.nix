@@ -159,6 +159,7 @@ in
     enforceDenylist = true;
     denylist = [
       "dk.danskebank.mobilepay"
+      "dk.mitid.app.android"
       "com.google.android.gms"
       "com.android.vending"
     ];
