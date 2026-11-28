@@ -151,6 +151,34 @@ inputs: [
       else prev.moonlight-qt;
   })
 
+  # writeNu's syntax check (nixpkgs 772d673fc0, https://github.com/NixOS/nixpkgs/pull/526412)
+  # runs a wrapper whose shebang is the *host* nushell. On venus (cross-built
+  # armv7l from x86) the kernel can't exec it, bash falls back to reading it as
+  # shell, and every writeNu script dies with "def: command not found". Same
+  # check, run by buildPackages' nushell; the script's own shebang stays on the
+  # host one. Only applied when cross, so native hosts keep upstream's
+  # derivations. Drop once nixpkgs builds the check from buildPackages itself.
+  (final: prev:
+    prev.lib.optionalAttrs (!prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform) {
+      writers = let
+        w = prev.writers;
+        interpreter = "${prev.lib.getExe final.nushell} --no-config-file\n";
+        check =
+          w.makeScriptWriter {
+            interpreter = "${prev.lib.getExe final.buildPackages.nushell} --no-config-file\n";
+          } "nu-check-wrapper" "def main [path] { nu-check --debug $path }";
+        writeNu = name: argsOrScript:
+          if prev.lib.isAttrs argsOrScript && !prev.lib.isDerivation argsOrScript
+          then w.makeScriptWriter ({inherit check;} // argsOrScript // {inherit interpreter;}) name
+          else writeNu name {} argsOrScript;
+      in
+        w
+        // {
+          inherit writeNu;
+          writeNuBin = name: writeNu "/bin/${name}";
+        };
+    })
+
   (final: prev: {
     docker = prev.docker.override {
       buildxSupport = true;
