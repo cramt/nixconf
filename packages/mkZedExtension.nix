@@ -24,9 +24,8 @@
   isRust = builtins.pathExists cargoLockPath;
 
   # Each grammar is fetched at exactly the revision extension.toml names, the
-  # one its queries were written against. Pinning grammars on their own (they
-  # used to live in npins) let `npins update` walk the parser ahead of the
-  # queries. Zed accepts either spelling for the revision.
+  # one its queries were written against. Pinning grammars separately let an
+  # update walk the parser ahead of the queries. Zed accepts either spelling for the revision.
   grammars =
     builtins.mapAttrs (_: g: {
       path = g.path or ".";

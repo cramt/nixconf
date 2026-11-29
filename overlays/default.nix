@@ -18,16 +18,6 @@ inputs: [
   # use .latest so a `just update` moves them together.
   inputs.vintagestory-nix.overlays.default
 
-  (final: prev: let
-    sources = import ../npins;
-    npinspkgs = import sources.nixpkgs {
-      inherit (prev.stdenv.hostPlatform) system;
-    };
-    rest = builtins.removeAttrs sources ["nixpkgs" "__functor"];
-  in {
-    npinsSources = builtins.mapAttrs (_: x: x {pkgs = npinspkgs;}) rest;
-  })
-
   # Pre-unlock the gpg agent by signing a throwaway payload before the TUI takes
   # over, so signing a commit from inside lazygit never needs a pinentry prompt
   # mid-TUI. Shadows pkgs.lazygit so every consumer gets the wrapper.
@@ -85,8 +75,12 @@ inputs: [
         ];
     };
 
-    zed-spade = final.mkZedExtension {src = final.npinsSources.zed-spade;};
-    zed-vixen = final.mkZedExtension {src = final.npinsSources.vixen-zed;};
+    zed-spade = final.mkZedExtension {src = inputs.zed-spade;};
+    zed-vixen = final.mkZedExtension {src = inputs.vixen-zed;};
+
+    # tack from its own repo, not nixpkgs': .tack/default.nix is written by
+    # the version that locked it, and nixpkgs trails releases.
+    inherit (inputs.tack.packages.${final.stdenv.hostPlatform.system}) tack;
   })
 
   # Everything in cramt/my-nixpkgs. Its t3code is built from upstream
