@@ -199,6 +199,7 @@ group = "core"
 url = "github:nix-community/stylix"
 group = "desktop"
 follows = { gnome-shell = "gnome-shell" }
+patches = ["https://github.com/nix-community/stylix/pull/2497"]
 
 # Stylix fetches gnome-shell's sass sources to build the themed gresource that
 # GDM's greeter uses (saturn and mars run gdm), so this tarball is pulled

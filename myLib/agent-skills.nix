@@ -32,7 +32,7 @@
   # progress-engine's CLI. Exported below as well as wrapped by `scryfall`:
   # the skill runs `gauntlet test` directly, and a copy reachable only from
   # inside that wrapper read as "not installed" in four sessions out of six.
-  gauntlet = inputs.progress-engine.packages.${pkgs.system}.default;
+  gauntlet = inputs.progress-engine.packages.${pkgs.stdenv.hostPlatform.system}.default;
 in {
   inherit gauntlet;
 

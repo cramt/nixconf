@@ -255,9 +255,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "m365-copilot-proxy",
-    "rev": "9fe1b77a998b487a917bb720f37456b1dad0e706",
-    "narHash": "sha256-UEuXnpBs1HPoeXYxvqRsbjaHd9Vx7KYBQCz6N3VV75Y=",
-    "lastModified": 1795848356,
+    "rev": "308bf78e199e9fadfab28ab8b8a45c9bc0940695",
+    "narHash": "sha256-hXcLAMLKmckjOnmzKZijlfr0X1vmgd7Cix+Htn7QxJY=",
+    "lastModified": 1795962256,
     "public": true
   },
   "mattpocock-skills": {
@@ -304,9 +304,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "nix-games",
-    "rev": "e407375661404e4c111fd5da7f6068e51df46aa3",
-    "narHash": "sha256-XQUujsODjigouDCYgkGMTK23z5BOqTiNnK6wZ8G59DA=",
-    "lastModified": 1789590837,
+    "rev": "75642ed6f795bc3d4bdd9f0a672bcb8a1a7e8e1a",
+    "narHash": "sha256-YTCJvyTiZVluAhgRMLG+i01BOSgBrogZP60wU9ZLS0k=",
+    "lastModified": 1795961741,
     "public": true
   },
   "nix-index-database": {
@@ -433,7 +433,22 @@
     "rev": "3482216365d1a373c31b5d500a8671ff78f66a10",
     "narHash": "sha256-Mv2wmGmur+kkEF3WdSfqrwrraAbRTnYjMPKVoWHpLd8=",
     "lastModified": 1795894783,
-    "public": true
+    "public": true,
+    "patched": {
+      "path": "/nix/store/dizspf22b477pcvnji2wqaah64la67k3-source",
+      "narHash": "sha256-iHtHichoCkVfRNpFMi8n58kkci4l/hXfoWvMNCW7Vm8=",
+      "lastModified": 1795894783,
+      "patches": [
+        {
+          "source": "https://github.com/nix-community/stylix/pull/2497",
+          "url": "https://github.com/nix-community/stylix/pull/2497",
+          "file": "patches/stylix/pr-2497.patch",
+          "sha256": "ce3620c8a418ad1d7383b1b22541469c2691e8fc42d2eb0f7a6f307971aa6eb7",
+          "head": "82c8e1e4981881c0629880645f95aecb189bb31f"
+        }
+      ],
+      "diff": "478f991a9885d5a43497b65c6a39d74e07f4e23b87954e6793fe529fc9025745"
+    }
   },
   "systems": {
     "type": "github",

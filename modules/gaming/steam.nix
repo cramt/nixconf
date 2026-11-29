@@ -93,7 +93,7 @@
             # promises — XWayland comes up on the compositor's schedule. So assert
             # the real precondition instead of assuming it, since Steam's response
             # to not having one is to segfault rather than to complain.
-            ExecStartPre = "${pkgs.bash}/bin/bash -c 'for _ in $(${pkgs.coreutils}/bin/seq 60); do ${pkgs.xorg.xdpyinfo}/bin/xdpyinfo >/dev/null 2>&1 && exit 0; ${pkgs.coreutils}/bin/sleep 1; done; exit 1'";
+            ExecStartPre = "${pkgs.bash}/bin/bash -c 'for _ in $(${pkgs.coreutils}/bin/seq 60); do ${pkgs.xdpyinfo}/bin/xdpyinfo >/dev/null 2>&1 && exit 0; ${pkgs.coreutils}/bin/sleep 1; done; exit 1'";
             # No %U here: that's a .desktop Exec specifier meaning "URLs", but
             # systemd expands %U to the UID, so Steam was being launched as
             # `steam ... -silent 1000` with a stray argument.

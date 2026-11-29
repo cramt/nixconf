@@ -7,7 +7,7 @@
     };
   in {
     imports = [
-      inputs.nvf.homeManagerModules.default
+      inputs.nvf.homeModules.default
       inputs.cosmic-manager.homeManagerModules.cosmic-manager
       inputs.zen-browser.homeModules.beta
       inputs.hyprshell.homeModules.hyprshell
@@ -21,6 +21,11 @@
       # checkConfig (we set neither) and package defaulting to pkgs.noctalia.
       # Re-add the flake module — with disabledModules on HM's — only if
       # noctalia starts shipping options HM's copy lacks.
+      {
+        # We run home-manager master against nixos-unstable, whose version
+        # number moves ahead of HM's release tag, so the mismatch is expected.
+        home.enableNixpkgsReleaseCheck = false;
+      }
       ({ lib, config, ... }: {
         # home-manager stopped inferring cursor generation from
         # `home.pointerCursor.{name,package}` being set and will drop the
