@@ -1,10 +1,7 @@
 { ... }: {
-  hmModules.features.zellij = { config, lib, pkgs, ... }: {
+  hmModules.features.zellij = { config, lib, ... }: {
     options.myHomeManager.zellij.enable = lib.mkEnableOption "myHomeManager.zellij";
     config = lib.mkIf config.myHomeManager.zellij.enable {
-      home.packages = [
-        ((import ../../scripts/zellij_smart_start.nix) { inherit pkgs; })
-      ];
       programs.zellij = {
         enable = true;
         settings = {
