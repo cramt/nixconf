@@ -244,8 +244,10 @@ _patched:
 _pins:
     @nix eval --raw -f .tack --apply 'ps: toString (map (n: "${ps.${n}}") (builtins.attrNames (removeAttrs ps ["_meta" "_patched" "__functor"])))' 2>/dev/null
 
+# Pin or group names (see .tack/pins.toml), or none for everything. gh's token
+# lifts GitHub's 60 req/h anonymous cap.
 update_pins *pins:
-    nix run .#tack -- update {{pins}}
+    GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" nix run .#tack -- update {{pins}}
 
 update_gems:
     (cd gems && bundle lock --update)

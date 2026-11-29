@@ -9,7 +9,17 @@ type = "flake"
 
 [shorturls]
 
+# Every input at every depth named nixpkgs takes ours, unless the pin opts
+# out with exclude_follow (each says why). The rest are pure-Nix plumbing,
+# deduped so the eval fetches one copy of each.
 [all_follow]
+nixpkgs = "nixpkgs"
+flake-parts = "flake-parts"
+import-tree = "import-tree"
+flake-compat = "flake-compat"
+flake-utils = ["utils"]
+systems = "systems"
+treefmt-nix = "treefmt-nix"
 
 [omit_inputs]
 
@@ -19,30 +29,49 @@ type = "flake"
 
 [inputs.nixpkgs]
 url = "github:nixos/nixpkgs/nixos-unstable"
+group = "core"
 
 [inputs.nixpkgs-stable]
 url = "github:nixos/nixpkgs/nixos-26.05"
+group = "core"
 
 # Felix: Alex's soft fork of Lix. Frozen so `tack update` never bumps it:
 # every Felix commit has to clear felix/bench.py first. Bump it by hand with
 # `tack update felix` (which re-freezes at the new rev).
+# Own nixpkgs below the top: its nix_2_18 input builds an old Nix on purpose
+# (compat tests). Only its direct nixpkgs is ours.
 [inputs.felix]
 url = "github:cramt/felix"
+group = "tooling"
+exclude_follow = ["nixpkgs"]
 follows = { nixpkgs = "nixpkgs" }
 frozen = "5cacbe8c456308436e0078c4f8b5749cd6c457a1"
 
+# Own nixpkgs: it carries jellarr, which must build against its own lock
+# (see jellarr below).
 [inputs.nixarr]
 url = "github:nix-media-server/nixarr"
+group = "services"
+exclude_follow = ["nixpkgs"]
 
+# Own nixpkgs: its pnpmDeps hash only matches the nixpkgs it locked, which is
+# why modules/services/nixarr.nix runs its package rather than a rebuild.
 [inputs.jellarr]
 url = "github:cramt/jellarr"
+group = "services"
+exclude_follow = ["nixpkgs"]
 
+# Own nixpkgs below the top: openxc7 and cyclone2-re build FPGA toolchains
+# against the nixpkgs they're verified on. Only its direct nixpkgs is ours.
 [inputs.chipsmith]
 url = "github:A-H-Technology/chipsmith"
+group = "boards"
+exclude_follow = ["nixpkgs"]
 follows = { nixpkgs = "nixpkgs" }
 
 [inputs.quadlet-nix]
 url = "github:SEIAROTg/quadlet-nix"
+group = "services"
 
 # mattpocock/skills — engineering-process skills for Claude Code (spec →
 # tickets → triage → implement → review, on `gh issue`). Upstream ships it
@@ -51,6 +80,7 @@ url = "github:SEIAROTg/quadlet-nix"
 # everything else. Not a flake, just a skills tree.
 [inputs.mattpocock-skills]
 url = "github:mattpocock/skills"
+group = "sources"
 type = "fetch"
 
 # numtide's package set for coding-agent tooling; we use it for
@@ -62,27 +92,29 @@ type = "fetch"
 # resolved against their nixpkgs.
 [inputs.llm-agents]
 url = "github:numtide/llm-agents.nix"
+group = "services"
+exclude_follow = ["nixpkgs"]
 
 # Zed's Delta agent. Our own flake (cramt/delta-nix), auto-bumped hourly by its
 # CI; `just update` pulls the new version in.
 [inputs.delta-nix]
 url = "github:cramt/delta-nix"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 # Packages nixpkgs lacks or lags on. Our own flake (cramt/my-nixpkgs), auto-bumped
 # hourly by its CI; `just update` pulls the new versions in.
 [inputs.my-nixpkgs]
 url = "github:cramt/my-nixpkgs"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 # OpenAI-compatible proxy for M365 Copilot (Nitro service + NixOS module).
 [inputs.m365-copilot-proxy]
 url = "github:cramt/m365-copilot-proxy"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 [inputs.winapps]
 url = "github:winapps-org/winapps"
-follows = { nixpkgs = "nixpkgs" }
+group = "desktop"
 
 # Declarative Windows install ISOs from the stock Microsoft ISO; saturn's
 # Windows SSD is installed from one (docs/saturn-dual-boot.md). Our own
@@ -90,6 +122,8 @@ follows = { nixpkgs = "nixpkgs" }
 # against its own lock.
 [inputs.defenestrate]
 url = "github:cramt/defenestrate"
+group = "own"
+exclude_follow = ["nixpkgs"]
 
 # The fleet binary cache (modules/services/hestia-cache.nix): CI pushes to
 # ghcr through it, luna serves that to the fleet. The beta fork, because
@@ -99,6 +133,8 @@ url = "github:cramt/defenestrate"
 # nixpkgs follows: it cross-builds a static musl binary against its own lock.
 [inputs.hestia]
 url = "github:Mic92/hestia-beta/v4.0.0-beta.3"
+group = "services"
+exclude_follow = ["nixpkgs"]
 
 # Games that need more than "install it from nixpkgs" — each package carries
 # its own workarounds. Currently Legends of Runeterra, which is blocked by
@@ -106,7 +142,7 @@ url = "github:Mic92/hestia-beta/v4.0.0-beta.3"
 # See https://github.com/cramt/lor-on-linux for the investigation.
 [inputs.nix-games]
 url = "github:cramt/nix-games"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 # Every Vintage Story release as its own package (pkgs.vintagestoryPackages.*),
 # plus the dedicated-server NixOS module nixpkgs never merged
@@ -114,10 +150,11 @@ follows = { nixpkgs = "nixpkgs" }
 # the same version, so saturn and luna both take it from here.
 [inputs.vintagestory-nix]
 url = "git+https://codeberg.org/PierreBorine/vintagestory-nix"
-follows = { nixpkgs = "nixpkgs" }
+group = "services"
 
 [inputs.flake-parts]
 url = "github:hercules-ci/flake-parts"
+group = "core"
 follows = { nixpkgs-lib = "nixpkgs" }
 
 # Upstream Rust toolchains with per-target rust-std. nixpkgs' rustc ships no
@@ -127,37 +164,41 @@ follows = { nixpkgs-lib = "nixpkgs" }
 # Drop back to pkgs.{cargo,rustc,rustfmt} if nixpkgs ever ships wasip2.
 [inputs.fenix]
 url = "github:nix-community/fenix"
-follows = { nixpkgs = "nixpkgs" }
+group = "tooling"
 
 [inputs.disko]
 url = "github:nix-community/disko"
-follows = { nixpkgs = "nixpkgs" }
+group = "tooling"
 
 [inputs.hyprshell]
 url = "github:H3rmt/hyprshell"
-follows = { nixpkgs = "nixpkgs" }
+group = "desktop"
 
 [inputs.cosmic-manager]
 url = "github:HeitorAugustoLN/cosmic-manager"
-follows = { nixpkgs = "nixpkgs", home-manager = "home-manager" }
+group = "desktop"
+follows = { home-manager = "home-manager" }
 
 [inputs.home-manager]
 url = "github:nix-community/home-manager"
-follows = { nixpkgs = "nixpkgs" }
+group = "core"
 
 [inputs.nix-index-database]
 url = "github:Mic92/nix-index-database"
-follows = { nixpkgs = "nixpkgs" }
+group = "core"
 
 [inputs.nix-colors]
 url = "github:misterio77/nix-colors"
+group = "desktop"
 
 [inputs.nur]
 url = "github:nix-community/NUR"
+group = "core"
 
 [inputs.stylix]
 url = "github:nix-community/stylix"
-follows = { nixpkgs = "nixpkgs", gnome-shell = "gnome-shell" }
+group = "desktop"
+follows = { gnome-shell = "gnome-shell" }
 
 # Stylix fetches gnome-shell's sass sources to build the themed gresource that
 # GDM's greeter uses (saturn and mars run gdm), so this tarball is pulled
@@ -171,37 +212,49 @@ follows = { nixpkgs = "nixpkgs", gnome-shell = "gnome-shell" }
 # gitlab.gnome.org.
 [inputs.gnome-shell]
 url = "github:GNOME/gnome-shell/50.1"
+group = "desktop"
 type = "fetch"
 
 [inputs.nvf]
 url = "github:notashelf/nvf"
-follows = { nixpkgs = "nixpkgs" }
+group = "desktop"
 
 [inputs.foundryvtt]
 url = "github:nix-foundryvtt/nix-foundryvtt"
+group = "services"
 
 [inputs.probe-rs-rules]
 url = "github:jneem/probe-rs-rules"
-follows = { nixpkgs = "nixpkgs" }
+group = "boards"
 
 [inputs.helium-browser]
 url = "github:schembriaiden/helium-browser-nix-flake"
+group = "desktop"
 
 [inputs.zen-browser]
 url = "github:0xc000022070/zen-browser-flake"
+group = "desktop"
 
 [inputs.import-tree]
 url = "github:vic/import-tree"
+group = "core"
 
+# Own nixpkgs, so niri.cachix.org (flake.nix) has the niri builds.
 [inputs.niri-flake]
 url = "github:sodiboo/niri-flake"
+group = "desktop"
+exclude_follow = ["nixpkgs"]
 
 [inputs.noctalia-shell]
 url = "github:noctalia-dev/noctalia-shell"
-follows = { nixpkgs = "nixpkgs" }
+group = "desktop"
 
+# Own nixpkgs: eros builds from it (nixpkgs-rpi), cached by
+# nixos-raspberrypi.cachix.org.
 [inputs.nixos-raspberrypi]
 url = "github:nvmd/nixos-raspberrypi/nixos-unstable"
+group = "boards"
+exclude_follow = ["nixpkgs"]
 
 [inputs.nixpkgs-rpi]
 follows = "nixos-raspberrypi/nixpkgs"
@@ -213,13 +266,14 @@ follows = "nixos-raspberrypi/nixpkgs"
 # agilex5-re) in the lock, the same one the dev bundle installs.
 [inputs.nixos-fpga]
 url = "github:A-H-Technology/nixos-fpga"
-follows = { nixpkgs = "nixpkgs", chipsmith = "chipsmith", agilex5-re = "chipsmith/agilex5-re" }
+group = "boards"
+follows = { chipsmith = "chipsmith", agilex5-re = "chipsmith/agilex5-re" }
 
 # Fleet deployment: builds each host's toplevel locally and activates it over
 # SSH with magic rollback. Driven by `just deploy` (see modules/flake/deploy.nix).
 [inputs.deploy-rs]
 url = "github:serokell/deploy-rs"
-follows = { nixpkgs = "nixpkgs" }
+group = "tooling"
 
 # Cloudflare infra as Nix (infra/, applied by `just deploy`). The fork's
 # provider-schemas branch types every resource against the provider's own
@@ -227,7 +281,7 @@ follows = { nixpkgs = "nixpkgs" }
 # Back to github:terranix/terranix once that lands upstream.
 [inputs.terranix]
 url = "github:cramt/terranix/provider-schemas"
-follows = { nixpkgs = "nixpkgs" }
+group = "tooling"
 
 # progress-engine — exact draw-probability tests for decklists, and the
 # canonical parser for Archidekt decklist format. The mtg skills'
@@ -236,14 +290,14 @@ follows = { nixpkgs = "nixpkgs" }
 # deck validates at 100 cards and then deals a different 100.
 [inputs.progress-engine]
 url = "github:cramt/progress-engine"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 # emrakul — the TV appliance compositor that is ganymede's only session.
 # Follows our nixpkgs so it links the same mesa/libglvnd the NVIDIA driver
 # on the host is matched against.
 [inputs.emrakul]
 url = "github:cramt/emrakul"
-follows = { nixpkgs = "nixpkgs" }
+group = "own"
 
 # Nixup: a rooted Android phone configured from a configuration.nix (apps,
 # Android settings, NixOS-style services), with generations. Drives phones/
@@ -252,25 +306,30 @@ follows = { nixpkgs = "nixpkgs" }
 # Hydra has built, which unstable is.
 [inputs.nixup]
 url = "github:by-architect/Nixup"
-follows = { nixpkgs = "nixpkgs" }
+group = "tooling"
 
-# The pin manager itself. No nixpkgs follows, so cache.manic.systems (flake.nix's
+# The pin manager itself. Own nixpkgs, so cache.manic.systems (flake.nix's
 # extra-substituters) has the build.
 [inputs.tack]
 url = "github:manic-systems/tack"
+group = "tooling"
+exclude_follow = ["nixpkgs"]
 
 # Plain source trees (what npins used to hold).
 
 # Cockatrice theme, symlinked in by modules/hm-features/cockatrice.nix.
 [inputs.darkmingo-cockatrice-theme]
 url = "github:mingomongo/DarkMingo-Theme-for-Cockatrice"
+group = "sources"
 type = "fetch"
 
 # Zed extensions outside Zed's registry, built by packages/mkZedExtension.nix.
 [inputs.vixen-zed]
 url = "github:bearcove/vixen-zed"
+group = "sources"
 type = "fetch"
 
 [inputs.zed-spade]
 url = "git+https://codeberg.org/spade-lang/zed-spade"
+group = "sources"
 type = "fetch"

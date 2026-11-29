@@ -142,6 +142,13 @@
     "lastModified": 1795879074,
     "public": true
   },
+  "flake-compat": {
+    "type": "tarball",
+    "url": "https://git.lix.systems/api/v1/repos/lix-project/flake-compat/archive/549f2762aebeff29a2e5ece7a7dc0f955281a1d1.tar.gz",
+    "rev": "549f2762aebeff29a2e5ece7a7dc0f955281a1d1",
+    "narHash": "sha256-NKw96t+BgHIYzHUjkTK95FqYRVKB8DHpVhefWSz/kTw=",
+    "lastModified": 1751685974
+  },
   "flake-parts": {
     "type": "github",
     "owner": "hercules-ci",
@@ -150,6 +157,14 @@
     "narHash": "sha256-V1h85lUaJBQoHFrB2vpXZOE0Ju1MYSnIpsehoVZYlDo=",
     "lastModified": 1793576659,
     "public": true
+  },
+  "flake-utils": {
+    "type": "github",
+    "owner": "numtide",
+    "repo": "flake-utils",
+    "rev": "cd489559845d81f673a12885576016c65cbe9363",
+    "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
+    "lastModified": 1794427683
   },
   "foundryvtt": {
     "type": "github",
@@ -420,6 +435,14 @@
     "lastModified": 1795894783,
     "public": true
   },
+  "systems": {
+    "type": "github",
+    "owner": "nix-systems",
+    "repo": "default",
+    "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+    "narHash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+    "lastModified": 1791244623
+  },
   "tack": {
     "type": "github",
     "owner": "manic-systems",
@@ -437,6 +460,14 @@
     "narHash": "sha256-LGcrtew5d+OKdMbiDnNbIgzYGzPVwBW9AI13dCyVj1o=",
     "lastModified": 1794994012,
     "public": true
+  },
+  "treefmt-nix": {
+    "type": "github",
+    "owner": "numtide",
+    "repo": "treefmt-nix",
+    "rev": "b7b56d3c8833016c650ca542b1230e6130299741",
+    "narHash": "sha256-/C0FK2Fwq0aWE/GADYyYbAIdQeGfYBbWMin3tfks1NA=",
+    "lastModified": 1795615686
   },
   "vintagestory-nix": {
     "type": "git",
