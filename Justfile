@@ -208,7 +208,7 @@ install host addr="installer" mode="mount":
 # from cache.nixos.org itself.
 #
 # e.g. `just phone phobos dry-activate`, or over the tailnet instead of adb:
-# `just phone phobos switch --target-host root@phobos.ts.cramt.dk`
+# `just phone phobos switch --target-host root@phobos` (MagicDNS)
 #
 # Apply phones/<name> with Nixup
 phone name action="switch" *args:
