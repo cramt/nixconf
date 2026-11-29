@@ -136,6 +136,17 @@
           wallpaper.enabled = false;
         };
       };
+
+      # On COSMIC, right-clicking any tray icon (Steam, Solaar, Sunshine) drops noctalia's
+      # Wayland connection when its menu popup gets repositioned to fit the
+      # late-arriving items. noctalia then exits 0, so the stock on-failure
+      # never brings it back. Plausibly
+      # https://github.com/pop-os/cosmic-comp/issues/1815; drop this once a
+      # tray right-click on COSMIC leaves noctalia running.
+      systemd.user.services.noctalia.Service = {
+        Restart = lib.mkForce "always";
+        RestartSec = 1;
+      };
     };
   };
 }
