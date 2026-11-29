@@ -22,8 +22,8 @@ just update           # Merge the newest CI-green commit of the `update` branch 
                       # update.yml runs `just hard_update` every 6h on that branch (main merged in
                       # first) and prebuilds it into the hestia cache, so this never means building uncached.
                       # Warns when the branch tip is red or still building.
-just hard_update      # Bump flake inputs, gems, npins, and packages in place (builds whatever isn't cached)
-just update_flake     # Update flake.lock only
+just hard_update      # Bump tack pins and gems in place (builds whatever isn't cached)
+just update_pins [pin...]  # Update .tack pins only (all, or the named ones)
 just update_gems      # Update Ruby gem lockfile
 
 # Rescue/reinstall an x86 host: flash the generic installer USB, boot the host off
@@ -43,9 +43,11 @@ nix run .#flash-rosinante
 # Infrastructure (uses 1Password for secrets)
 just tf <args>        # Run OpenTofu on the Cloudflare infra (just tf plan); `just deploy` applies it
 
-# Flake management
-nix flake update
-npins update          # Update non-flake pinned sources
+# Pins (tack, .tack/pins.toml; the flake has no inputs of its own)
+nix run .#tack -- look                    # What's ahead upstream
+nix run .#tack -- add <name> <url>        # New pin (flake by default; type = "fetch" for a plain tree)
+nix run .#tack -- patch add <pin> <pr-url> # Apply an unmerged PR to a pin; `tack update` drops it once merged
+nix run .#tack -- undo                    # Roll the last tack change back
 ```
 
 ## Architecture
@@ -121,9 +123,9 @@ what makes `just deploy` able to reach a host at all).
 - **T3 Code fleet**: `myLib/t3code-fleet.nix` lists every host running a T3 Code server (luna, saturn, ganymede, mars). Each one links to all the others (linked environments, via my-nixpkgs' `services.t3code.linkedEnvironments`), pairing with the one shared secret. Peers link over the tailnet at `https://<host>.tailaf2719.ts.net` (Tailscale's certs via `myNixOS.tailnet-https`, which caddy fetches from tailscaled; tailnet source IPs only). Browsers off the tailnet still go through luna's caddy as `t3-<host>.<domain>`, and `<port>.t3-<host>.<domain>` reaches that host's localhost previews through its passkey-gated gateway on 38774 (`modules/services/t3code-fleet.nix`). A new server host goes in that list, or the build fails.
 - **M365 Copilot**: `myNixOS.services.m365-copilot-proxy` (luna) wraps the work tenant's Copilot as an OpenAI API on localhost. cli-proxy-api routes `m365/<model>` to it for Claude Code (the `m365` agent, T3's Claude picker). `pi.user` adds pi on the same proxy with a `generate_image` tool (`modules/services/m365-pi-image.ts`, the proxy's `/v1/images/generations`) and turns on T3's Pi provider, which is the route for image generation: Copilot only draws on tool-less turns, so no agent harness gets images from chat.
 - **Build pool**: hosts whose `host.nix` sets `builder = { maxJobs; ... }` offload builds to each other over `ssh-ng://nix-ssh@<host>.tailaf2719.ts.net` (the tailnet, so it works off the LAN), authenticating with their SSH host keys (`modules/networking/build-pool.nix`). A timer probes the peers every 15s and the daemon reads `/run/build-pool/machines`, so powered-off members cost nothing: Lix retries a dead builder on every derivation. Members today: saturn, luna, ganymede. To add one, commit `ssh-keyscan -t ed25519 <host>` as its `ssh_host_ed25519_key.pub` and give it a `builder`.
-- **Felix**: Alex's Lix fork (`github:cramt/felix`, local checkout `~/code/felix`) is `nix.package` on every host, root daemon included. A Lix security release therefore means rebasing Felix and bumping the input before anything else. The flake input is pinned by rev, so `just update` never bumps it. Bump it by hand after `felix/bench.py` passes.
+- **Felix**: Alex's Lix fork (`github:cramt/felix`, local checkout `~/code/felix`) is `nix.package` on every host, root daemon included. A Lix security release therefore means rebasing Felix and bumping the input before anything else. Its pin is `frozen` at a rev, so `just update` never bumps it. Bump it by hand with `just update_pins felix` after `felix/bench.py` passes.
 - **Binary cache**: hestia (`inputs.hestia`, Mic92's beta fork, the only one with the OCI backend), not cachix. Every CI leg pushes what it built, closure included, to `ghcr.io/cramt/nixconf/hestia` (a public package) and skips paths an upstream cache signed. hestia only serves through a local daemon, so luna (`site.hestia.host` in `myLib/site.nix`) runs `hestia serve --read-only` per CI runner system (x86_64 on 37515, aarch64 on 37516). Every other host substitutes from those over the tailnet (luna itself on localhost), at priority 30 (`modules/services/hestia-cache.nix`). hestia-beta is patched for this (`modules/services/hestia-*.patch`, not upstream yet): anonymous ghcr reads, and `--reload-interval 60`, since stock serve only lists heads at startup. `hestia-gc.yml` collects daily. CI still pushes to cramt.cachix.org as well, and hosts keep it as a substituter: hestia-beta currently drops a root's contents across runs (a drain whose view lacks the root publishes a bare `c-` head that resets it), so luna serves only a sliver of a closure. Drop the cachix step in `build.yml` once luna serves a whole host closure.
-- **Non-flake pins**: `npins/` for sources that don't have flake support.
+- **Pins**: every input is a tack pin in `.tack/pins.toml` (locked in `.tack/pins.lock.json`), flake or plain source tree (`type = "fetch"`). `flake.nix` declares no inputs; its `outputs` does `import ./.tack` and hands that to flake-parts as `inputs`, plus `self`. A pin's `patches` takes PR URLs (`tack patch add`), and `tack update` removes one once it merges. A patched pin evaluates from its patched tree, which must be in the local store first: `just deploy`/`just install` and CI run `just _patched` (`nix-build .tack -A _patched`) before eval, and before a bare `nh os switch` you run it yourself. `--inputs-from .` no longer works: the Justfile runs nixpkgs tools with `nix run -f "$(just _nixpkgs)" <attr>`.
 - **Gems**: `gems/` — Ruby gems used by scripts (locked with `bundle lock`).
 - **Packages**: `packages/` — every `packages/<name>/default.nix` is `pkgs.<name>` on every host and a flake package (CI prebuilds it), with no list to edit: `overlays/local-packages.nix` discovers them the way `hosts.nix` discovers hosts. A folder named after a nixpkgs attr shadows it. Consumers use `pkgs.<name>`, never `callPackage ../packages/...`. Everything in `cramt/my-nixpkgs` (`~/code/my-nixpkgs`, its own hourly updater) is overlaid whole; `packages/` is only for what isn't there, and a name in both fails eval.
 - **Zed extensions**: `packages/mkZedExtension.nix` builds an extension into Zed's `installed/<id>` layout (wasm32-wasip2 via fenix, tree-sitter parsers via `pkgsCross.wasi32`) so `modules/hm-features/zed.nix` can symlink it in. This is the only declarative route for extensions that aren't in Zed's registry — registry ones just go in the `extensions` list. Grammars are fetched at exactly the repo + revision the extension's own `extension.toml` declares, so they are never pinned separately.

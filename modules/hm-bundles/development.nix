@@ -82,7 +82,7 @@
           # The Zed julia extension runs JETLS via `julia` on PATH (needs 1.12.2..1.13)
           # and installs JETLS itself into a private depot.
           julia
-          npins
+          tack
           nix-prefetch-docker
           sshpass
           cachix

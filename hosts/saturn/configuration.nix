@@ -170,7 +170,11 @@ in {
       # The server locks ~/.t3, so the desktop app runs out of ~/.t3-desktop
       # and reaches this server as a saved connection (t3code-remotes), which
       # is what the shared secret is for.
-      t3code.enable = true;
+      t3code = {
+        enable = true;
+        # Multiplayer sender names, and the server car mode's phone talks to.
+        fork = true;
+      };
       # Upstream's unit is WantedBy=multi-user.target, so it's up from boot.
       vintagestory = {
         enable = true;
@@ -198,6 +202,8 @@ in {
   };
 
   networking.networkmanager.enable = true;
+  myNixOS.ingress-shaping.enable = true;
+  myNixOS.local-dns.enable = true;
 
   # The T3 Code server's own settings (myNixOS.services.t3code is the fleet
   # wiring: port, secrets).

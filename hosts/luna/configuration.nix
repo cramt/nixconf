@@ -90,6 +90,8 @@
         # Agents can `just deploy luna` (the Justfile moves the run out of
         # the t3code unit, which the activation may restart).
         selfDeploy.enable = true;
+        # Multiplayer sender names, and the server car mode's phone talks to.
+        fork = true;
       };
       nixarr.enable = true;
       # Kobl host runner. Home on /pool: jobs clone repos and build in there.
@@ -147,6 +149,8 @@
   };
 
   networking.networkmanager.enable = true;
+  myNixOS.ingress-shaping.enable = true;
+  myNixOS.local-dns.enable = true;
 
   networking.interfaces.enp3s0.wakeOnLan = {
     policy = ["magic"];

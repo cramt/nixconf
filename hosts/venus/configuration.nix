@@ -75,12 +75,8 @@ in {
 
   # nh wraps nix-output-monitor, which is Haskell, and GHC doesn't cross-compile
   # to armv7l. Nothing runs `nh os switch` here anyway: deploys come from
-  # elsewhere, and nix.gc covers what nh's clean did.
-  # clean has its own timer that doesn't follow enable.
-  programs.nh = {
-    enable = lib.mkForce false;
-    clean.enable = lib.mkForce false;
-  };
+  # elsewhere.
+  programs.nh.enable = lib.mkForce false;
 
   # nix-ld is for running foreign binaries, which nobody does on this board,
   # and it doesn't compile for 32-bit ARM (mismatched pointer-width types).

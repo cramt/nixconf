@@ -63,7 +63,7 @@
             lsp.presets.tailwindcss-language-server.enable = true;
             languages = { enableTreesitter = true; enableExtraDiagnostics = false; markdown.enable = true; bash.enable = true; css.enable = true; html.enable = true; rust.enable = true; astro.enable = true; typescript.enable = true; };
             visuals = { nvim-scrollbar.enable = true; nvim-web-devicons.enable = true; nvim-cursorline.enable = true; cinnamon-nvim.enable = true; fidget-nvim.enable = true; highlight-undo.enable = true; indent-blankline.enable = true; };
-            statusline.lualine = { enable = true; theme = "base16"; };
+            statusline.lualine = { enable = true; setupOpts.options.theme = "base16"; };
             autopairs.nvim-autopairs.enable = true;
             filetree.neo-tree = {
               enable = true;

@@ -80,10 +80,16 @@
       # every 3% of shrinkage there. Each one deleted whatever deploy-rs had
       # just copied over and not yet activated (2026-11-15 deploy, missing
       # activate-rs).
+      # Wanted by multi-user.target, not nix-daemon.service: Lix's socket is
+      # Accept=yes, so each connection is a nix-daemon@ instance and the plain
+      # service never starts. Hung off it, this never ran on luna, the
+      # !include read a missing file silently, and root fell to 4G free with
+      # no mid-build GC (2026-11-29). Each instance reads nix.conf afresh, so
+      # the file only has to exist before the socket takes connections.
       systemd.services.nix-free-space = {
         description = "Size the nix daemon's min-free/max-free off the store's filesystem";
-        wantedBy = [ "nix-daemon.service" ];
-        before = [ "nix-daemon.service" ];
+        wantedBy = [ "multi-user.target" ];
+        before = [ "nix-daemon.socket" "nix-daemon.service" ];
         path = [ pkgs.coreutils ];
         serviceConfig = {
           Type = "oneshot";

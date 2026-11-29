@@ -54,20 +54,14 @@ jobs:
             git switch -c update origin/main
           fi
 
-      - name: Update flake.lock, gems, npins, packages
+      - name: Update tack pins, gems
         id: bump
         continue-on-error: true
         env:
-          # ubuntu-latest ships a v1-format /etc/containers/registries.conf,
-          # which the skopeo behind npins' docker pins refuses to parse
-          # ("registries.conf must be in v2 format"). Point it at an empty v2
-          # config instead (override mechanism: containers/skopeo#2002).
-          # Remove once the runner image ships a v2 registries.conf.
-          CONTAINERS_REGISTRIES_CONF: /dev/null
-          # npins and nix-update read this for GitHub API calls; `just hard_update`
-          # also forwards it to nix as access-tokens.
+          # tack reads this for GitHub API calls; `just hard_update` also
+          # forwards it to nix as access-tokens.
           GITHUB_TOKEN: ${{ github.token }}
-        run: nix shell nixpkgs#just nixpkgs#npins nixpkgs#bundler --command just hard_update
+        run: nix shell nixpkgs#just nixpkgs#bundler --command just hard_update
 
       # A bump that died halfway (one nix-update erroring) can leave a file
       # half-rewritten, so drop it rather than commit it. The main merge above
@@ -77,7 +71,7 @@ jobs:
           if [ "${{ steps.bump.outcome }}" != success ]; then
             git reset -q --hard
           elif ! git diff --quiet; then
-            git commit -qam "update: flake.lock, gems, npins, packages ($(date -u +'%F %H:%M'))"
+            git commit -qam "update: tack pins, gems ($(date -u +'%F %H:%M'))"
           fi
 
       # Pushes with GITHUB_TOKEN don't fire push events (GitHub's recursion

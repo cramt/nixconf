@@ -6,8 +6,9 @@
 # `nix run .#nixup-config -- create` writes a config from what it has now (apps, settings, debloat list); merge the parts
 # worth keeping into here. Every option, with comments:
 # https://github.com/by-architect/Nixup/blob/main/templates/default/configuration.nix
-{ lib, pkgs, ... }:
+{ lib, pkgs, inputs, ... }:
 let
+  codefork = inputs.my-nixpkgs.packages.x86_64-linux.t3code-fork-android;
   # Magisk modules for passing Play Integrity (Google Wallet, MobilePay/Vipps,
   # bank apps) on a rooted phone. Plain release zips, pinned by hash and fetched
   # like any store path (CI prebuilds the phone-phobos closure into hestia).
@@ -118,6 +119,11 @@ in
     #   am start --user 0 -a android.intent.action.VIEW -p com.reddit.frontpage -d '<link>'
     "com.reddit.frontpage" = reddit.apk;
     ${pkgs.microg-re.packageName} = pkgs.microg-re;
+    # The T3 Code fork's app (cramt/t3code, with car mode for Android Auto),
+    # built from source. Its Android SDK and NDK only run on x86_64, so it comes
+    # from the x86_64 package set; the APK itself is arm64, and the phone
+    # downloads it from cachix.
+    ${codefork.packageName} = codefork;
   };
 
   # Gboard buzzes on every key whatever the system's keyboardVibration says, and

@@ -221,14 +221,16 @@
         }) cfg.servers;
 
       home-manager.users.${cfg.user} = { ... }: {
-        nixpkgs.overlays = lib.optional sharesHome (final: prev: {
+        # Last (1400), so it wraps whichever desktop app the earlier overlays
+        # settled on: upstream's, or myNixOS.services.t3code.fork's (1200).
+        nixpkgs.overlays = lib.mkOrder 1400 (lib.optional sharesHome (final: prev: {
           t3code-desktop = prev.symlinkJoin {
             inherit (prev.t3code-desktop) name meta;
             paths = [prev.t3code-desktop];
             nativeBuildInputs = [final.makeWrapper];
             postBuild = "wrapProgram $out/bin/t3code-desktop --set T3CODE_HOME ${appHome}";
           };
-        });
+        }));
         systemd.user.services.t3code-remotes = {
           Unit = {
             Description = "Add our T3 Code servers to the desktop app's connections";

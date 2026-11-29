@@ -8,8 +8,9 @@
 # the fleet's OAuth client (the app's AuthKey policy takes no tags, so the client
 # secret itself won't do), writes it into the app's managed restrictions
 # (/data/system/users/0/res_<package>.xml, what RestrictionsManager reads), and
-# grants the VPN consent dialog's appop. It enrolls once per install of the app:
-# reinstalling it (or deleting the stamp) enrolls it again.
+# grants the VPN consent dialog's appop, then tells the app to connect. It
+# enrolls once per install of the app, and only counts it once the VPN is up:
+# reinstalling it, deleting the stamp, or a VPN that won't come up enrolls again.
 { ... }:
 {
   nixupModules.tailscaleApp = { config, lib, pkgs, ... }:
@@ -59,16 +60,35 @@
             [ -n "$installed" ] || { echo "${package} is not installed" >&2; exit 1; }
             # Out of battery optimisation, so Doze never takes the tunnel's network.
             dumpsys deviceidle whitelist +${package} > /dev/null
+
+            # The app's login state is encrypted, so "its VPN is up" is the only
+            # proof it joined. A written key alone proves nothing: the app sits in
+            # NeedsLogin until something asks it to connect, and the key dies an
+            # hour after minting, after which tapping Log in silently does nothing.
+            vpn_up() { dumpsys connectivity 2>/dev/null | grep -q 'VPN:${package}'; }
+            connect() {
+              # Starting the VPN service sets WantRunning, which logs in with the
+              # policy's AuthKey from NeedsLogin, like tapping Log in. Not the
+              # CONNECT_VPN broadcast: its worker refuses until the app has been
+              # Running once (ableToStartVPN). Root clears BIND_VPN_SERVICE.
+              am start-foreground-service -n ${package}/.IPNService -a com.tailscale.ipn.START_VPN > /dev/null
+              for _ in $(seq 30); do vpn_up && return 0; sleep 1; done
+              return 1
+            }
+
             if [ "$(cat ${state}/enrolled 2>/dev/null)" = "$installed" ]; then
-              echo "enrolled already (installed $installed)"
-              exit 0
+              vpn_up && { echo "enrolled, VPN up"; exit 0; }
+              connect && { echo "enrolled, VPN reconnected"; exit 0; }
+              # Logged out, or a key that was never redeemed: enroll afresh.
+              echo "enrolled but the VPN won't come up: enrolling again"
+              rm ${state}/enrolled
             fi
 
             # The API takes the client secret alone; client_id is ignored.
-            token=$(curl -fsS https://api.tailscale.com/api/v2/oauth/token -d client_id=fleet \
+            token=$(curl -fsS --retry 5 --retry-all-errors https://api.tailscale.com/api/v2/oauth/token -d client_id=fleet \
               --data-urlencode "client_secret=$(cat ${config.myNixup.secrets.tailscaleNodeKey.path})" \
               | jq -er .access_token)
-            key=$(curl -fsS -H "Authorization: Bearer $token" https://api.tailscale.com/api/v2/tailnet/-/keys \
+            key=$(curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $token" https://api.tailscale.com/api/v2/tailnet/-/keys \
               -d '{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":["tag:fleet"]}}},"expirySeconds":3600,"description":"${cfg.hostname} app enrollment"}' \
               | jq -er .key)
 
@@ -93,6 +113,9 @@
             am force-stop ${package}
             am start -n ${package}/.MainActivity > /dev/null
 
+            # Stamped only once it has joined, so a failed login is retried on the
+            # next run with a fresh key instead of being recorded as done.
+            connect || { echo "${package} didn't bring its VPN up with the new key" >&2; exit 1; }
             echo "$installed" > ${state}/enrolled
             echo "enrolled as ${cfg.hostname}"
           '';

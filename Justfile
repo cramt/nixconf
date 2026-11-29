@@ -31,6 +31,7 @@ on := ""
 deploy *hosts:
     #!/usr/bin/env bash
     set -euo pipefail
+    just _patched
 
     # Node list comes straight out of the flake, so it tracks hosts/ with no
     # second table to keep in sync. One line per node: name, address, ssh opts.
@@ -62,19 +63,19 @@ deploy *hosts:
       read -r _ addr opts < <(awk -v h="{{on}}" '$1 == h' <<<"$nodes") \
         || { echo "unknown host for on=: {{on}}" >&2; exit 1; }
       [ -n "$want" ] || want=$defaults
-      # Source tree (uncommitted edits included) plus every locked input, so
-      # the remote eval is this one exactly, no git checkout needed over there.
-      # Not `flake archive --to`: Lix's has no --no-check-sigs, and fetched
-      # inputs are unsigned. Root over ssh owns the box anyway (see infra.nix).
-      tree=$(nix flake archive --json --dry-run .)
-      src=$(jq -r .path <<<"$tree")
-      NIX_SSHOPTS="$opts" nix copy --no-check-sigs --to "ssh-ng://root@$addr" $(jq -r '.. | .path? // empty' <<<"$tree")
+      # Source tree (uncommitted edits included) plus every pin, so the remote
+      # eval is this one exactly, no git checkout needed over there. Pins'
+      # own inputs are left for the remote to fetch from their locks.
+      # --no-check-sigs: fetched trees are unsigned. Root over ssh owns the
+      # box anyway (see infra.nix).
+      src=$(nix flake archive --json --dry-run . | jq -r .path)
+      NIX_SSHOPTS="$opts" nix copy --no-check-sigs --to "ssh-ng://root@$addr" "$src" $(just _pins)
       # -A: the remote deploy reaches the fleet as root with our keys, same as
       # from here. on= cleared so it can't bounce again. git because Lix shells
       # out to it for eval-time fetchGit (niri's cargo git deps), and root's
       # PATH on a server has none.
       tty=(); if [ -t 0 ] && [ -t 1 ]; then tty=(-t); fi
-      exec ssh -A "${tty[@]}" $opts "root@$addr" "cd $src && nix shell --inputs-from . nixpkgs#just nixpkgs#git --command \
+      exec ssh -A "${tty[@]}" $opts "root@$addr" "cd $src && nix shell -f $(just _nixpkgs) just git --command \
         just on= jobs={{jobs}} cores={{cores}} deploy $want"
     fi
     [ -n "$want" ] || want=$defaults
@@ -131,13 +132,13 @@ deploy *hosts:
     jobs="{{jobs}}"
     [ -n "$jobs" ] || jobs=$(nproc | awk '{n = int($1 / 4); print (n < 1 ? 1 : n)}')
 
-    # --inputs-from . pins the CLI to our locked nixpkgs, the same one the
-    # activation wrappers are built from, rather than the ambient registry.
+    # -f our pinned nixpkgs: the CLI matches the one the activation wrappers
+    # are built from, rather than the ambient registry.
     # --skip-checks: deploy-rs's pre-deploy `nix flake check` evaluates every
     # host (stylix's palette IFD builds included) just to schema-check the
     # deploy attrset, which costs minutes on luna and which the deploy itself
     # would fail on anyway. A manual `nix flake check` still runs it.
-    exec nix run --inputs-from . nixpkgs#deploy-rs -- --skip-checks --targets "${targets[@]}" -- \
+    exec nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${targets[@]}" -- \
       --fallback --max-jobs "$jobs" --cores {{cores}}
 
 # Put a host's config onto a machine booted from the installer USB
@@ -156,6 +157,7 @@ install host addr="installer" mode="mount":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{mode}}" in mount|disko) ;; *) echo "mode must be mount or disko" >&2; exit 1 ;; esac
+    just _patched
     cfg=".#nixosConfigurations.{{host}}.config"
 
     phases=disko,install
@@ -195,7 +197,7 @@ install host addr="installer" mode="mount":
       ssh "${ssho[@]}" "root@{{addr}}" 'umount -R /mnt 2>/dev/null || true'
     fi
 
-    nix run --inputs-from . nixpkgs#nixos-anywhere -- \
+    nix run -f "$(just _nixpkgs)" nixos-anywhere -- \
       --flake ".#{{host}}" --target-host "root@{{addr}}" \
       --phases "$phases" --disko-mode "{{mode}}" "${extra[@]}"
     echo ">> done. reboot {{host}} off its own disk: ssh root@{{addr}} reboot"
@@ -206,7 +208,7 @@ install host addr="installer" mode="mount":
 # from cache.nixos.org itself.
 #
 # e.g. `just phone phobos dry-activate`, or over the tailnet instead of adb:
-# `just phone phobos switch --target-host root@phobos.ts.cramt.dk`
+# `just phone phobos switch --target-host root@phobos` (MagicDNS)
 #
 # Apply phones/<name> with Nixup
 phone name action="switch" *args:
@@ -228,8 +230,24 @@ t3_pair host="luna":
 clean_ruby:
     rm -rf ~/.local/share/gem/
 
-update_flake:
-    nix flake update
+# The pinned nixpkgs' store path, for `nix run -f` (the flake has no inputs
+# for --inputs-from to read).
+_nixpkgs:
+    @nix eval --raw -f .tack nixpkgs.outPath 2>/dev/null
+
+# Pins carrying patches evaluate from their patched tree, which has to be in
+# this machine's store before anything evaluates the flake. No-op without patches.
+_patched:
+    @nix-build .tack -A _patched --no-out-link >/dev/null
+
+# Every pin's store path.
+_pins:
+    @nix eval --raw -f .tack --apply 'ps: toString (map (n: "${ps.${n}}") (builtins.attrNames (removeAttrs ps ["_meta" "_patched" "__functor"])))' 2>/dev/null
+
+# Pin or group names (see .tack/pins.toml), or none for everything. gh's token
+# lifts GitHub's 60 req/h anonymous cap.
+update_pins *pins:
+    GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" nix run .#tack -- update {{pins}}
 
 update_gems:
     (cd gems && bundle lock --update)
@@ -273,13 +291,13 @@ update:
     git merge --no-edit "$green"
     git push origin main
 
-# Bump every pinned source (flake.lock, gems, npins, packages) in place. This is
+# Bump every pinned source (tack pins, gems, packages) in place. This is
 # what update.yml runs; locally it means building whatever isn't cached yet, so
 # `just update` is the normal path.
 #
-# Anonymous GitHub API calls cap out at 60/h, which flake update + npins +
-# nix-update blow through fast. Borrow gh's token (or CI's GITHUB_TOKEN) and
-# hand it to all three: nix via access-tokens, npins/nix-update via GITHUB_TOKEN.
+# Anonymous GitHub API calls cap out at 60/h, which tack + nix-update blow
+# through fast. Borrow gh's token (or CI's GITHUB_TOKEN) and hand it to all of
+# them: nix via access-tokens, tack/nix-update via GITHUB_TOKEN.
 hard_update:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -290,11 +308,8 @@ hard_update:
     else
       echo ">> no GitHub token (gh not authed?), running anonymous, expect rate limits" >&2
     fi
-    just update_flake
+    just update_pins
     just update_gems
-    # npins shells out to skopeo for docker pins; CI's runner image happens to
-    # ship it, a desktop doesn't.
-    nix shell --inputs-from . nixpkgs#npins nixpkgs#skopeo --command npins update
 
 # Run OpenTofu against the Cloudflare infra (`just tf plan`); `just deploy` applies it
 tf *args:

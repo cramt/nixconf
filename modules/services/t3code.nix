@@ -126,6 +126,13 @@
         letting agents `just deploy` this host: ssh to its own name offers the
         on-disk key, which root already accepts (it's one of myLib/keys.nix's)
       '';
+      fork = lib.mkEnableOption ''
+        Alex's T3 Code fork (cramt/t3code, my-nixpkgs' t3code-fork) for this
+        host's server and desktop app instead of upstream's nightly. The fork
+        adds multiplayer sender names and Android Auto car mode (FORK.md
+        there). Sender names only reach the agent when the server runs the
+        fork; upstream's server drops the unknown field
+      '';
     };
 
     config = lib.mkMerge [
@@ -139,6 +146,15 @@
         # Beta. Locked on in the policy, so the desktop app gets it as well.
         services.t3code.linkedEnvironments.enable = true;
       }
+
+      (lib.mkIf cfg.fork {
+        services.t3code.package = pkgs.t3code-fork;
+        # After the base overlays (1000), which define upstream's
+        # t3code-desktop, and before t3code-remotes' wrapper (1400).
+        home-manager.users.${cfg.user}.nixpkgs.overlays = lib.mkOrder 1200 [
+          (final: _: {t3code-desktop = final.t3code-fork-desktop;})
+        ];
+      })
 
       (lib.mkIf cfg.enable {
         assertions = [

@@ -1,0 +1,336 @@
+# Every pinned source: the flake's inputs and the plain source trees that used
+# to live in npins. `tack update` bumps them, `tack look` shows what's ahead,
+# `tack patch add <pin> <pr url>` applies an unmerged PR to one (dropped again
+# by `tack update` once it lands). flake.nix reads them through `import ./.tack`.
+# Reference: https://docs.manic.systems/tack/pins-toml.html
+
+[tack]
+type = "flake"
+
+[shorturls]
+
+# Every input at every depth named nixpkgs takes ours, unless the pin opts
+# out with exclude_follow (each says why). The rest are pure-Nix plumbing,
+# deduped so the eval fetches one copy of each.
+[all_follow]
+nixpkgs = "nixpkgs"
+flake-parts = "flake-parts"
+import-tree = "import-tree"
+flake-compat = "flake-compat"
+flake-utils = ["utils"]
+systems = "systems"
+treefmt-nix = "treefmt-nix"
+
+[omit_inputs]
+
+[signers]
+
+[inputs]
+
+[inputs.nixpkgs]
+url = "github:nixos/nixpkgs/nixos-unstable"
+group = "core"
+
+[inputs.nixpkgs-stable]
+url = "github:nixos/nixpkgs/nixos-26.05"
+group = "core"
+
+# Felix: Alex's soft fork of Lix. Frozen so `tack update` never bumps it:
+# every Felix commit has to clear felix/bench.py first. Bump it by hand with
+# `tack update felix` (which re-freezes at the new rev).
+# Own nixpkgs below the top: its nix_2_18 input builds an old Nix on purpose
+# (compat tests). Only its direct nixpkgs is ours.
+[inputs.felix]
+url = "github:cramt/felix"
+group = "tooling"
+exclude_follow = ["nixpkgs"]
+follows = { nixpkgs = "nixpkgs" }
+frozen = "5cacbe8c456308436e0078c4f8b5749cd6c457a1"
+
+# Own nixpkgs: it carries jellarr, which must build against its own lock
+# (see jellarr below).
+[inputs.nixarr]
+url = "github:nix-media-server/nixarr"
+group = "services"
+exclude_follow = ["nixpkgs"]
+
+# Own nixpkgs: its pnpmDeps hash only matches the nixpkgs it locked, which is
+# why modules/services/nixarr.nix runs its package rather than a rebuild.
+[inputs.jellarr]
+url = "github:cramt/jellarr"
+group = "services"
+exclude_follow = ["nixpkgs"]
+
+# Own nixpkgs below the top: openxc7 and cyclone2-re build FPGA toolchains
+# against the nixpkgs they're verified on. Only its direct nixpkgs is ours.
+[inputs.chipsmith]
+url = "github:A-H-Technology/chipsmith"
+group = "boards"
+exclude_follow = ["nixpkgs"]
+follows = { nixpkgs = "nixpkgs" }
+
+[inputs.quadlet-nix]
+url = "github:SEIAROTg/quadlet-nix"
+group = "services"
+
+# mattpocock/skills — engineering-process skills for Claude Code (spec →
+# tickets → triage → implement → review, on `gh issue`). Upstream ships it
+# through Claude Code's plugin marketplace; we take the repo directly and
+# symlink the skill dirs ourselves, so `just update` moves them like
+# everything else. Not a flake, just a skills tree.
+[inputs.mattpocock-skills]
+url = "github:mattpocock/skills"
+group = "sources"
+type = "fetch"
+
+# numtide's package set for coding-agent tooling; we use it for
+# `cli-proxy-api` (router-for-me/CLIProxyAPI), which ships no flake of its
+# own. Their CI bumps the pin daily and prebuilds into cache.numtide.com
+# (flake.nix's extra-substituters), so this costs no local Go build.
+# Deliberately NOT following our nixpkgs: the package pins go_1_26 to match
+# upstream's go.mod and carries an unpinGoModVersionHook, both of which are
+# resolved against their nixpkgs.
+[inputs.llm-agents]
+url = "github:numtide/llm-agents.nix"
+group = "services"
+exclude_follow = ["nixpkgs"]
+
+# Zed's Delta agent. Our own flake (cramt/delta-nix), auto-bumped hourly by its
+# CI; `just update` pulls the new version in.
+[inputs.delta-nix]
+url = "github:cramt/delta-nix"
+group = "own"
+
+# Packages nixpkgs lacks or lags on. Our own flake (cramt/my-nixpkgs), auto-bumped
+# hourly by its CI; `just update` pulls the new versions in.
+[inputs.my-nixpkgs]
+url = "github:cramt/my-nixpkgs"
+group = "own"
+
+# OpenAI-compatible proxy for M365 Copilot (Nitro service + NixOS module).
+[inputs.m365-copilot-proxy]
+url = "github:cramt/m365-copilot-proxy"
+group = "own"
+
+[inputs.winapps]
+url = "github:winapps-org/winapps"
+group = "desktop"
+
+# Declarative Windows install ISOs from the stock Microsoft ISO; saturn's
+# Windows SSD is installed from one (docs/saturn-dual-boot.md). Our own
+# flake. No nixpkgs follows: its Windows cross-builds are only verified
+# against its own lock.
+[inputs.defenestrate]
+url = "github:cramt/defenestrate"
+group = "own"
+exclude_follow = ["nixpkgs"]
+
+# The fleet binary cache (modules/services/hestia-cache.nix): CI pushes to
+# ghcr through it, luna serves that to the fleet. The beta fork, because
+# only it has the OCI backend, and from source at a tag because no release
+# carries it yet (v4.0.0-beta.2 predates it, beta.3 is a bare tag). Move to
+# github:Mic92/hestia once a stable release ships the `oci` input. No
+# nixpkgs follows: it cross-builds a static musl binary against its own lock.
+[inputs.hestia]
+url = "github:Mic92/hestia-beta/v4.0.0-beta.3"
+group = "services"
+exclude_follow = ["nixpkgs"]
+
+# Games that need more than "install it from nixpkgs" — each package carries
+# its own workarounds. Currently Legends of Runeterra, which is blocked by
+# Riot's Packman anti-tamper on current wine and so pins GE-Proton8-27-LoL.
+# See https://github.com/cramt/lor-on-linux for the investigation.
+[inputs.nix-games]
+url = "github:cramt/nix-games"
+group = "own"
+
+# Every Vintage Story release as its own package (pkgs.vintagestoryPackages.*),
+# plus the dedicated-server NixOS module nixpkgs never merged
+# (https://github.com/NixOS/nixpkgs/pull/414845). Server and client must run
+# the same version, so saturn and luna both take it from here.
+[inputs.vintagestory-nix]
+url = "git+https://codeberg.org/PierreBorine/vintagestory-nix"
+group = "services"
+
+[inputs.flake-parts]
+url = "github:hercules-ci/flake-parts"
+group = "core"
+follows = { nixpkgs-lib = "nixpkgs" }
+
+# Upstream Rust toolchains with per-target rust-std. nixpkgs' rustc ships no
+# wasm32-wasip2 std and no wasm-component-ld, which is what Zed builds dev
+# extensions against; without them Zed falls back to `rustup target add` and
+# dies because there's no rustup. https://github.com/zed-industries/zed/issues/42353
+# Drop back to pkgs.{cargo,rustc,rustfmt} if nixpkgs ever ships wasip2.
+[inputs.fenix]
+url = "github:nix-community/fenix"
+group = "tooling"
+
+[inputs.disko]
+url = "github:nix-community/disko"
+group = "tooling"
+
+[inputs.hyprshell]
+url = "github:H3rmt/hyprshell"
+group = "desktop"
+
+[inputs.cosmic-manager]
+url = "github:HeitorAugustoLN/cosmic-manager"
+group = "desktop"
+follows = { home-manager = "home-manager" }
+
+[inputs.home-manager]
+url = "github:nix-community/home-manager"
+group = "core"
+
+[inputs.nix-index-database]
+url = "github:Mic92/nix-index-database"
+group = "core"
+
+[inputs.nix-colors]
+url = "github:misterio77/nix-colors"
+group = "desktop"
+
+[inputs.nur]
+url = "github:nix-community/NUR"
+group = "core"
+
+[inputs.stylix]
+url = "github:nix-community/stylix"
+group = "desktop"
+follows = { gnome-shell = "gnome-shell" }
+patches = ["https://github.com/nix-community/stylix/pull/2497"]
+
+# Stylix fetches gnome-shell's sass sources to build the themed gresource that
+# GDM's greeter uses (saturn and mars run gdm), so this tarball is pulled
+# during *eval* of every host. gitlab.gnome.org rate-limits GitHub Actions
+# runners and answers with an HTML error page instead of the tarball, which nix
+# reports as "Failed to open archive (Unrecognized archive format)". GNOME
+# mirrors the repo to GitHub, so point at the same tag there; the narHash is
+# unchanged, i.e. identical trees. Keep this tag in sync with stylix's own
+# flake.nix declaration — if it bumps past ours, stylix's shell patches stop
+# applying (loudly). Remove once stylix stops sourcing gnome-shell from
+# gitlab.gnome.org.
+[inputs.gnome-shell]
+url = "github:GNOME/gnome-shell/50.1"
+group = "desktop"
+type = "fetch"
+
+[inputs.nvf]
+url = "github:notashelf/nvf"
+group = "desktop"
+
+[inputs.foundryvtt]
+url = "github:nix-foundryvtt/nix-foundryvtt"
+group = "services"
+
+[inputs.probe-rs-rules]
+url = "github:jneem/probe-rs-rules"
+group = "boards"
+
+[inputs.helium-browser]
+url = "github:schembriaiden/helium-browser-nix-flake"
+group = "desktop"
+
+[inputs.zen-browser]
+url = "github:0xc000022070/zen-browser-flake"
+group = "desktop"
+
+[inputs.import-tree]
+url = "github:vic/import-tree"
+group = "core"
+
+# Own nixpkgs, so niri.cachix.org (flake.nix) has the niri builds.
+[inputs.niri-flake]
+url = "github:sodiboo/niri-flake"
+group = "desktop"
+exclude_follow = ["nixpkgs"]
+
+[inputs.noctalia-shell]
+url = "github:noctalia-dev/noctalia-shell"
+group = "desktop"
+
+# Own nixpkgs: eros builds from it (nixpkgs-rpi), cached by
+# nixos-raspberrypi.cachix.org.
+[inputs.nixos-raspberrypi]
+url = "github:nvmd/nixos-raspberrypi/nixos-unstable"
+group = "boards"
+exclude_follow = ["nixpkgs"]
+
+[inputs.nixpkgs-rpi]
+follows = "nixos-raspberrypi/nixpkgs"
+
+# Board support for mercury (Terasic DE25-Nano): vendor kernel, boot chain,
+# SD image. Kernel bumps land there only after a hardware test, so if mercury
+# ever boot-loops after an update PR, this input is the first suspect.
+# It packs the DE25-Nano's phase 1 with chipsmith: one chipsmith (and
+# agilex5-re) in the lock, the same one the dev bundle installs.
+[inputs.nixos-fpga]
+url = "github:A-H-Technology/nixos-fpga"
+group = "boards"
+follows = { chipsmith = "chipsmith", agilex5-re = "chipsmith/agilex5-re" }
+
+# Fleet deployment: builds each host's toplevel locally and activates it over
+# SSH with magic rollback. Driven by `just deploy` (see modules/flake/deploy.nix).
+[inputs.deploy-rs]
+url = "github:serokell/deploy-rs"
+group = "tooling"
+
+# Cloudflare infra as Nix (infra/, applied by `just deploy`). The fork's
+# provider-schemas branch types every resource against the provider's own
+# schema, so a typo fails at eval instead of at plan.
+# Back to github:terranix/terranix once that lands upstream.
+[inputs.terranix]
+url = "github:cramt/terranix/provider-schemas"
+group = "tooling"
+
+# progress-engine — exact draw-probability tests for decklists, and the
+# canonical parser for Archidekt decklist format. The mtg skills'
+# `scryfall` helper shells out to it rather than carrying a second copy of
+# that parser: `check` and `play` must agree on what a decklist *is*, or a
+# deck validates at 100 cards and then deals a different 100.
+[inputs.progress-engine]
+url = "github:cramt/progress-engine"
+group = "own"
+
+# emrakul — the TV appliance compositor that is ganymede's only session.
+# Follows our nixpkgs so it links the same mesa/libglvnd the NVIDIA driver
+# on the host is matched against.
+[inputs.emrakul]
+url = "github:cramt/emrakul"
+group = "own"
+
+# Nixup: a rooted Android phone configured from a configuration.nix (apps,
+# Android settings, NixOS-style services), with generations. Drives phones/
+# (modules/flake/phones.nix). Follows our nixpkgs: the phone fetches its Nix
+# packages from cache.nixos.org and never builds, so it must be a nixpkgs
+# Hydra has built, which unstable is.
+[inputs.nixup]
+url = "github:by-architect/Nixup"
+group = "tooling"
+
+# The pin manager itself. Own nixpkgs, so cache.manic.systems (flake.nix's
+# extra-substituters) has the build.
+[inputs.tack]
+url = "github:manic-systems/tack"
+group = "tooling"
+exclude_follow = ["nixpkgs"]
+
+# Plain source trees (what npins used to hold).
+
+# Cockatrice theme, symlinked in by modules/hm-features/cockatrice.nix.
+[inputs.darkmingo-cockatrice-theme]
+url = "github:mingomongo/DarkMingo-Theme-for-Cockatrice"
+group = "sources"
+type = "fetch"
+
+# Zed extensions outside Zed's registry, built by packages/mkZedExtension.nix.
+[inputs.vixen-zed]
+url = "github:bearcove/vixen-zed"
+group = "sources"
+type = "fetch"
+
+[inputs.zed-spade]
+url = "git+https://codeberg.org/spade-lang/zed-spade"
+group = "sources"
+type = "fetch"

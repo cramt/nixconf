@@ -29,16 +29,18 @@ just jobs=8 cores=8 deploy
 nh os switch
 
 just update           # Merge the newest CI-green `update` commit into main (see below)
-just hard_update      # Bump flake inputs, gems, npins, and packages in place
-just update_flake     # Update flake.lock only
+just hard_update      # Bump tack pins and gems in place
+just update_pins [pin...]  # Update .tack pins only (all, or the named ones)
 just update_gems      # Update Ruby gem lockfile
 
 # Infrastructure (uses 1Password for secrets)
 just tf <args>        # Run OpenTofu on the Cloudflare infra (just tf plan); `just deploy` applies it
 
-# Flake management
-nix flake update
-npins update          # Update non-flake pinned sources
+# Pins (tack, .tack/pins.toml; the flake has no inputs of its own)
+nix run .#tack -- look                    # What's ahead upstream
+nix run .#tack -- add <name> <url>        # New pin (flake by default; type = "fetch" for a plain tree)
+nix run .#tack -- patch add <pin> <pr-url> # Apply an unmerged PR to a pin; `tack update` drops it once merged
+nix run .#tack -- undo                    # Roll the last tack change back
 ```
 
 ## Updating
@@ -119,7 +121,7 @@ part of `just deploy`.
 | **Secrets** | 1Password via the `op` CLI (`modules/security/secrets.nix`) |
 | **Port assignment** | `portselector.nix` — deterministically assigns ports by hashing service names |
 | **Fleet metrics** | Push-based Prometheus on `luna`; agents remote_write through Caddy (`modules/services/metrics.nix`). Services register loopback scrapes via `localJobs`: Caddy per-vhost requests, cli-proxy-api (`cpa-prometheus` plugin), exportarr, nvidia-gpu |
-| **Non-flake pins** | `npins/` — for sources without flake support |
+| **Pins** | `.tack/pins.toml` ([tack](https://github.com/manic-systems/tack)) — every input, flake or plain tree, with PR patches per pin |
 | **Gems** | `gems/` — Ruby gems used by scripts, locked with `bundle lock` |
 | **Packages** | `packages/` — custom packages |
 

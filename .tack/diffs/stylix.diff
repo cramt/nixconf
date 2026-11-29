@@ -1,0 +1,14 @@
+diff --git a/modules/neovim/nvf.nix b/modules/neovim/nvf.nix
+--- a/modules/neovim/nvf.nix
++++ b/modules/neovim/nvf.nix
+@@ -43,7 +43,9 @@
+               ;
+           };
+         };
+-        statusline = lib.mkIf (cfg.plugin == "base16") { lualine.theme = "base16"; };
++        statusline = lib.mkIf (cfg.plugin == "base16") {
++          lualine.setupOpts.options.theme = "base16";
++        };
+       };
+     })
+     ({ cfg }: {

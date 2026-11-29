@@ -269,7 +269,7 @@
         enable = true;
         shelfmark.enable = true;
         jellyfin.enable = true;
-        jellyseerr.enable = true;
+        seerr.enable = true;
         bazarr = {
           enable = true;
           # The whisperai provider declares only plain languages, so a profile

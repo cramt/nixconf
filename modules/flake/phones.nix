@@ -22,8 +22,8 @@ in
     description = "Nixup modules every phone imports, by name.";
   };
 
-  # nixup-rebuild, nixup-config, nixup-play-login, at the rev flake.lock pins.
-  # `nix run --inputs-from . nixup` would re-lock Nixup's own nixpkgs instead.
+  # nixup-rebuild, nixup-config, nixup-play-login, at the rev .tack pins
+  # (following our nixpkgs), not whatever `nix run github:by-architect/Nixup` locks.
   config.perSystem = { system, ... }: {
     apps = lib.filterAttrs (name: _: name != "default") (inputs.nixup.apps.${system} or { });
 

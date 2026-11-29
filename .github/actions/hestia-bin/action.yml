@@ -1,7 +1,7 @@
 name: hestia binary
 description: >
-  hestia built from the flake's pinned `hestia` input (no release carries the
-  OCI backend yet, see flake.nix), cached per locked rev and runner arch so
+  hestia built from the pinned `hestia` input (no release carries the
+  OCI backend yet, see .tack/pins.toml), cached per locked rev and runner arch so
   only the first leg after a bump compiles it.
 outputs:
   path:
@@ -12,7 +12,7 @@ runs:
   steps:
     - id: rev
       shell: bash
-      run: echo "rev=$(jq -r .nodes.hestia.locked.rev flake.lock)" >>"$GITHUB_OUTPUT"
+      run: echo "rev=$(jq -r .hestia.rev .tack/pins.lock.json)" >>"$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@v4
       with:
@@ -21,7 +21,7 @@ runs:
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        out=$(nix build --no-link --print-out-paths --inputs-from . 'hestia#default')
+        out=$(nix build --no-link --print-out-paths --impure --expr '(import ./.tack).hestia.packages.${builtins.currentSystem}.default')
         install -Dm755 "$out/bin/hestia" "$RUNNER_TEMP/hestia/hestia"
     - id: out
       shell: bash

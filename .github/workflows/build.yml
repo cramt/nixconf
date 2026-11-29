@@ -48,6 +48,13 @@ jobs:
             accept-flake-config = true
             access-tokens = github.com=${{ github.token }}
 
+      # A pin carrying patches (.tack/pins.toml) evaluates from its patched
+      # tree, which has to be in the store first; eval names the missing path
+      # otherwise. A fixed-output build, so after the first leg it substitutes.
+      # A no-op while no pin has patches.
+      - name: Materialize tack's patched pins
+        run: nix-build .tack -A _patched --no-out-link
+
       - id: gen
         run: |
           nix eval --json .#ci | jq -r 'to_entries[] | "\(.key)=\(.value | tojson)"' >>"$GITHUB_OUTPUT"
@@ -151,6 +158,14 @@ jobs:
         name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # A pin carrying patches (.tack/pins.toml) evaluates from its patched
+      # tree, which has to be in the store first; eval names the missing path
+      # otherwise. A fixed-output build, so after the first leg it substitutes.
+      # A no-op while no pin has patches.
+      - &patched
+        name: Materialize tack's patched pins
+        run: nix-build .tack -A _patched --no-out-link
+
       - name: Build ${{ matrix.package }} (${{ matrix.system }})
         run: nix build ".#packages.${{ matrix.system }}.${{ matrix.package }}" --print-build-logs
 
@@ -185,6 +200,7 @@ jobs:
       - *hestia
       - *cachix
       - *userns
+      - *patched
 
       - name: Build ${{ matrix.host }}
         run: nix build ".#deploy.nodes.${{ matrix.host }}.profiles.system.path" --print-build-logs
@@ -214,6 +230,7 @@ jobs:
       - *hestia
       - *cachix
       - *userns
+      - *patched
 
       - name: Build ${{ matrix.package }} (${{ matrix.system }})
         run: nix build ".#packages.${{ matrix.system }}.${{ matrix.package }}" --print-build-logs
