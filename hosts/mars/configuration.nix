@@ -91,6 +91,7 @@
   };
 
   networking.networkmanager.enable = true;
+  myNixOS.local-dns.enable = true;
   # NetworkManager pulls ModemManager in by default; there is no modem here.
   networking.modemmanager.enable = false;
 

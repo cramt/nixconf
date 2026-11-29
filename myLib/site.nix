@@ -9,6 +9,9 @@
   # is ever re-registered, re-read `tailscale ip`.
   luna_tailnet_addresses = ["100.102.220.40" "fd7a:115c:a1e0::62e:dc29"];
   ip = "185.187.144.195";
+  # Home line's download rate, measured with 16 parallel cache.nixos.org NAR
+  # fetches (103 Mbit/s, 2026-11-29). myNixOS.ingress-shaping shapes under it.
+  wan_downlink_mbit = 100;
   # The fleet binary cache (modules/services/hestia-cache.nix). .github/workflows
   # repeats `oci`, since YAML can't read this file.
   hestia = {
