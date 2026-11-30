@@ -102,7 +102,10 @@ in
   # install a Magisk module, and Reddit only ships as an APK.
   # The T3 Code app reaches the servers through the Tailscale app's node, so
   # that's the node the servers have to know as Alex (myLib/t3code-fleet.nix).
-  myNixup.tailscaleApp.tags = [ "tag:fleet" "tag:t3-client" ];
+  # Only that tag: the fleet's OAuth client mints either tag alone but refuses
+  # the pair ("requested tags [tag:fleet] are invalid or not permitted"), and
+  # tag:fleet buys nothing here, since the ACL grants every node everything.
+  myNixup.tailscaleApp.tags = [ "tag:t3-client" ];
 
   myNixup.apks = with pkgs.revanced-magisk-module.apps; {
     # Beside stock YouTube under its own name, signing in through microG.

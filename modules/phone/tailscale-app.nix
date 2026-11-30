@@ -102,6 +102,11 @@
               -d '{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":${tagsJson}}}},"expirySeconds":3600,"description":"${cfg.hostname} app enrollment"}' \
               | jq -er .key)
 
+            # A logged-in app ignores a new AuthKey and stays the node it was, old
+            # tags and all, so a re-enrollment starts from a logged-out app.
+            # Harmless on a fresh install, which has nothing to clear.
+            pm clear ${package} > /dev/null
+
             cat > ${restrictions} <<EOF
             <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
             <restrictions>
