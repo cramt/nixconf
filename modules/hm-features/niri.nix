@@ -216,7 +216,7 @@
         hotkey-overlay.skip-at-startup = true;
 
         binds = mainBinds // workspaceBinds // lib.optionalAttrs cfg.monitor-kvm.enable {
-          "Mod+Shift+Backslash".action.spawn = cfg.monitor-kvm.toggle;
+          "Mod+Shift+Apostrophe".action.spawn = cfg.monitor-kvm.toggle;
         };
       };
     };

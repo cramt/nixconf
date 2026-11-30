@@ -1,5 +1,6 @@
-# Flip the Philips 49M2C8900 between mars and saturn from a hotkey (Super+Shift+\,
-# bound in cosmic.nix and niri.nix; the keyboard has no F-row, so no F-keys).
+# Flip the Philips 49M2C8900 between mars and saturn from a hotkey: Super+Shift+'
+# (the key left of Enter), bound in cosmic.nix and niri.nix. Bound by keysym on
+# the dk layout: the keyboard has no F-row, and dk has no plain backslash key.
 #
 # The monitor's built-in KVM is on Auto, so the USB hub (keyboard/mouse)
 # follows whichever video input is on screen: switching the input over DDC/CI
