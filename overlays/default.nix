@@ -84,9 +84,9 @@ inputs: [
   })
 
   # Everything in cramt/my-nixpkgs. Its t3code is built from upstream
-  # nightlies with the dev-auth-token patch that `sharedSecret` relies on
-  # (modules/services/t3code.nix), and no provider wrapper, so t3code spawns
-  # the home-manager agents.
+  # nightlies with no provider wrapper, so t3code spawns the home-manager
+  # agents; the fleet's servers run its t3code-fork instead
+  # (modules/services/t3code-fleet.nix).
   #
   # packages/ is for what isn't there. A name in both would mean two copies
   # with one silently winning, so that fails eval instead.

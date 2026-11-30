@@ -1,7 +1,8 @@
 # The T3 Code servers as one fleet (myLib/t3code-fleet.nix): each one links to
 # every other, so an agent on any of them can launch and drive threads on the
-# rest. The links themselves are my-nixpkgs' services.t3code.linkedEnvironments;
-# this adds the routing that makes the non-hub servers linkable at all:
+# rest, and Alex's tailnet machines use every one of them without pairing.
+# Both are my-nixpkgs' services.t3code.tailnet (the fork's tailnet trust); this
+# adds the routing that makes the non-hub servers reachable at all:
 #  - on the hub: `t3-<host>` → `<host>:3773`, and `<port>.t3-<host>` (behind
 #    the passkey) → that host's preview gateway
 #  - on the others: the preview gateway, open to the hub only
@@ -25,6 +26,10 @@
             message = "myNixOS.services.t3code.enable and myLib/t3code-fleet.nix disagree about ${self}: a server is linked to by every other one, so list it there (or drop it).";
           }
           {
+            assertion = !(lib.elem fleet.hub fleet.trustedClients);
+            message = "myLib/t3code-fleet.nix trusts the hub as a client, but its caddy relays the internet to the other servers over the tailnet: every visitor would arrive as the hub.";
+          }
+          {
             assertion = isHub && cfg.enable -> cfg.subdomain == fleet.servers.${self};
             message = "myLib/t3code-fleet.nix names the hub's vhost ${fleet.servers.${fleet.hub}}, but its myNixOS.services.t3code.subdomain says otherwise.";
           }
@@ -32,26 +37,24 @@
       }
 
       (lib.mkIf cfg.enable {
-        # What fleet.url points peers at. The vhost itself only gates on the
-        # tailnet; trustTailnet adds the proxy, signing tailnet clients in
-        # with the shared secret so they skip pairing. Peers still link with
-        # their own tokens, which it passes through untouched.
+        # Tailnet trust and the links are the fork's (cramt/t3code FORK.md).
+        myNixOS.services.t3code.fork = true;
+        # What fleet.url points peers at. The vhost only answers the tailnet;
+        # the proxy hands each request over with the client's tailnet address.
         myNixOS.tailnet-https.ports."443" = "";
-        services.t3code.trustTailnet = {
+        services.t3code.tailnet = {
           enable = true;
-          virtualHost = "https://${config.myNixOS.tailnet-https.name}:443";
-          # luna is the tailnet member running other people's code (service
-          # users, containers): anything there dialing a server's tailnet
-          # name would get a session as Alex. Its own agents link with tokens.
-          excludeRanges = map (a: if lib.hasInfix ":" a then "${a}/128" else "${a}/32")
-            (import ../../myLib/site.nix).luna_tailnet_addresses;
+          inherit (fleet) trustedClients;
+          proxy = {
+            enable = true;
+            virtualHost = "https://${config.myNixOS.tailnet-https.name}:443";
+          };
+          links = lib.mapAttrs (name: _: {
+            urls = [ (fleet.url name) ];
+            # All of them are Alex's own machines, and agents already deploy luna.
+            access = "full-access";
+          }) others;
         };
-        services.t3code.linkedEnvironments.peers = lib.mapAttrs (name: _: {
-          urls = [ (fleet.url name) ];
-          pairingCodeFile = config.myNixOS.secrets.t3codeSharedSecret.path;
-          # All of them are Alex's own machines, and agents already deploy luna.
-          access = "full-access";
-        }) others;
       })
 
       (lib.mkIf (cfg.enable && isHub) {

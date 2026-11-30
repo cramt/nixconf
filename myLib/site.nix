@@ -5,9 +5,6 @@
   # in infra/tailscale.nix): <host>.tailaf2719.ts.net
   tailnet_domain = "tailaf2719.ts.net";
   luna_internal_address = "192.168.178.24";
-  # luna's addresses on the tailnet. Tailscale keeps them per node key; if luna
-  # is ever re-registered, re-read `tailscale ip`.
-  luna_tailnet_addresses = ["100.102.220.40" "fd7a:115c:a1e0::62e:dc29"];
   ip = "185.187.144.195";
   # Home line's download rate, measured with 16 parallel cache.nixos.org NAR
   # fetches (103 Mbit/s, 2026-11-29). myNixOS.ingress-shaping shapes under it.
