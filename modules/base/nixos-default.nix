@@ -86,10 +86,17 @@
       # !include read a missing file silently, and root fell to 4G free with
       # no mid-build GC (2026-11-29). Each instance reads nix.conf afresh, so
       # the file only has to exist before the socket takes connections.
+      # Early boot, without default dependencies: those order it after
+      # basic.target, which waits on sockets.target, which waits on
+      # nix-daemon.socket, which waits on this. systemd broke that cycle by
+      # dropping the socket, so saturn came up with no nix daemon (2026-11-30).
       systemd.services.nix-free-space = {
         description = "Size the nix daemon's min-free/max-free off the store's filesystem";
-        wantedBy = [ "multi-user.target" ];
+        wantedBy = [ "sockets.target" "multi-user.target" ];
         before = [ "nix-daemon.socket" "nix-daemon.service" ];
+        after = [ "local-fs.target" ];
+        requires = [ "local-fs.target" ];
+        unitConfig.DefaultDependencies = false;
         path = [ pkgs.coreutils ];
         serviceConfig = {
           Type = "oneshot";
