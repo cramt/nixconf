@@ -137,10 +137,15 @@
             # network-online.target stays active through a switch, so it can't
             # hold op-secrets back when the switch restarts NetworkManager: mars
             # (wifi) dropped its link, op-secrets ran into the gap and failed the
-            # deploy. Ordering on wait-online directly makes the start job wait
-            # for the restarted NM; it's a no-op on hosts without NM.
+            # deploy. After= alone on wait-online isn't enough either, since it
+            # only orders jobs already queued, and switch-to-configuration
+            # started op-secrets seven seconds before it got round to NM. Wanting
+            # wait-online pulls its start (and, through its Requires=, NM's) into
+            # op-secrets' own transaction, so the ordering has something to bite on.
             after = ["network-online.target" "nss-lookup.target" "NetworkManager-wait-online.service"];
-            wants = ["network-online.target" "nss-lookup.target"];
+            wants =
+              ["network-online.target" "nss-lookup.target"]
+              ++ lib.optional config.networking.networkmanager.enable "NetworkManager-wait-online.service";
             # Retry quickly at first (boot races the network), backing off to
             # every 15 min, forever: a host that came up offline picks its
             # secrets up whenever the network does.
