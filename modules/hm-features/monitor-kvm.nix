@@ -20,8 +20,12 @@
 
     toggle = pkgs.writeShellApplication {
       name = "monitor-kvm-toggle";
-      runtimeInputs = [ pkgs.ddcutil ];
+      runtimeInputs = [ pkgs.ddcutil pkgs.systemd ];
       text = ''
+        # Spawned from a compositor hotkey, output goes nowhere; send it to the
+        # journal (journalctl --user -t monitor-kvm) so a failed press is visible.
+        [ -t 2 ] || exec > >(systemd-cat -t monitor-kvm) 2>&1
+
         ddc() { ddcutil --mccs 2.2 --sn ${cfg.serial} "$@"; }
 
         # --terse prints e.g. "VCP 60 SNC x15"
@@ -31,6 +35,7 @@
           x0f) next=0x15 ;; # saturn -> mars
           *) echo "unexpected input source '$current'" >&2; exit 1 ;;
         esac
+        echo "input $current -> $next"
         # Read-back right after a switch races the monitor's re-sync and fails
         # spuriously; the screen changing is the confirmation.
         ddc setvcp 60 "$next" --noverify
