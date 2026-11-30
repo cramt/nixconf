@@ -52,10 +52,7 @@
   myNixOS = {
     gnupg.enable = true;
     onepassword.enable = true;
-    t3code-remotes = {
-      enable = true;
-      networkAccess.enable = true;
-    };
+    t3code-remotes.enable = true;
     docker.enable = true;
     bluetooth.enable = true;
     intel-gpu.enable = true;
@@ -72,8 +69,8 @@
     services = {
       sshd.enable = true;
       # T3 Code server, linked with the rest of the fleet (myLib/t3code-fleet.nix).
-      # Like saturn: it takes ~/.t3, and the desktop app moves to ~/.t3-desktop
-      # and reaches it as a saved connection (t3code-remotes).
+      # Like saturn: the desktop app shares ~/.t3 with its own server off, and
+      # reaches this one as a saved connection (t3code-remotes).
       t3code.enable = true;
       # Work's tailnet beside the fleet one; mars is the only host on it.
       work-tailnet = {

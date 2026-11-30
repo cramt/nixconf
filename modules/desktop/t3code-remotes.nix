@@ -28,12 +28,16 @@
 # kept, so sessions don't pile up in the server's Sharing & access. Off the
 # tailnet, or with the server down, the old entry stays as it was.
 #
-# A host that also runs the background server (myNixOS.services.t3code) can't
-# give the app ~/.t3: the server holds a lock on it and the app quits with
-# "This T3 home is unavailable". The app gets its own T3CODE_HOME there and
-# keeps its own built-in server (upstream has no way to run the app without
-# one), labelled "<host> desktop" so it isn't a second "<host>" next to the
-# background server, which is added as one more connection, like luna.
+# On a host that also runs the background server (myNixOS.services.t3code),
+# the app runs with its own built-in server off (localEnvironmentEnabled, in
+# <appHome>/userdata/desktop-settings.json) and uses the background server as
+# a saved connection. Both share ~/.t3, which is safe because only a running
+# built-in server takes the home's lock, and the shared environment-id is how
+# the app knows that connection is "this computer". Upstream has no way to make
+# an outside server the app's primary, so the primary-only bits are gone
+# there: the folder picker, dropping folders on the composer, and loopback
+# previews (they go through the server's preview tunnel instead). The threads
+# from when the app had its own server on these hosts are in ~/.t3-desktop.
 #
 # `networkAccess` flips the app's own "Network access" and "Tailscale HTTPS"
 # switches. They live in <appHome>/userdata/desktop-settings.json, which the
@@ -46,7 +50,16 @@
     cfg = config.myNixOS.t3code-remotes;
     localServer = config.myNixOS.services.t3code;
     sharesHome = localServer.enable && localServer.user == cfg.user;
-    appHome = "/home/${cfg.user}/${if sharesHome then ".t3-desktop" else ".t3"}";
+    appHome = "/home/${cfg.user}/.t3";
+    # Merged into the app's desktop-settings.json, which the managed policy
+    # can't lock.
+    desktopSettings =
+      lib.optionalAttrs sharesHome {localEnvironmentEnabled = false;}
+      // lib.optionalAttrs cfg.networkAccess.enable {
+        serverExposureMode = "network-accessible";
+        tailscaleServeEnabled = true;
+        tailscaleServePort = cfg.networkAccess.servePort;
+      };
     tailnetDomain = (import ../../myLib/site.nix).tailnet_domain;
     fleet = import ../../myLib/t3code-fleet.nix;
     self = config.networking.hostName;
@@ -204,12 +217,11 @@
           | openssl enc -aes-128-cbc -K "$key" -iv "$iv"; } | base64 -w0)
         jq -n --arg c "$encrypted" '{version: 1, encryptedCatalog: $c}' > "$catalog.new"
         mv "$catalog.new" "$catalog"
-        ${lib.optionalString cfg.networkAccess.enable ''
+        ${lib.optionalString (desktopSettings != {}) ''
 
           settings="$dir/desktop-settings.json"
           [ -s "$settings" ] || echo '{}' > "$settings"
-          jq --argjson port ${toString cfg.networkAccess.servePort} \
-            '. + {serverExposureMode: "network-accessible", tailscaleServeEnabled: true, tailscaleServePort: $port}' \
+          jq --argjson patch ${lib.escapeShellArg (builtins.toJSON desktopSettings)} '. + $patch' \
             "$settings" > "$settings.new"
           mv "$settings.new" "$settings"
         ''}
@@ -273,10 +285,16 @@
     };
 
     config = lib.mkIf cfg.enable {
+      assertions = [{
+        assertion = cfg.networkAccess.enable -> !sharesHome;
+        message = "myNixOS.t3code-remotes.networkAccess exposes the app's own server, which is off on a host running myNixOS.services.t3code; that server is already on the tailnet.";
+      }];
+
       # The app runs its own server out of appHome, which reads the same policy.
+      # With the background server it's the server's own home, already listed.
       services.t3code.policy = {
         enable = true;
-        homes = [{ path = appHome; inherit (cfg) user; }];
+        homes = lib.optional (!sharesHome) { path = appHome; inherit (cfg) user; };
       };
 
       services.tailscale.extraSetFlags = lib.mkIf cfg.networkAccess.enable ["--operator=${cfg.user}"];
@@ -291,10 +309,7 @@
             nativeBuildInputs = [final.makeWrapper];
             # The sync first, while the app is sure not to be running; a
             # failed sync never keeps the app from starting.
-            postBuild = "wrapProgram $out/bin/t3code-desktop --run ${lib.escapeShellArg "${sync}/bin/t3code-remotes-sync || true"}"
-              # The app's own server would otherwise take the hostname as its
-              # label too (upstream's ServerEnvironmentLabel reads this first).
-              + lib.optionalString sharesHome " --set T3CODE_HOME ${appHome} --set T3CODE_ENVIRONMENT_LABEL ${lib.escapeShellArg "${config.networking.hostName} desktop"}";
+            postBuild = "wrapProgram $out/bin/t3code-desktop --run ${lib.escapeShellArg "${sync}/bin/t3code-remotes-sync || true"}";
           };
         })];
         systemd.user.services.t3code-remotes = {
