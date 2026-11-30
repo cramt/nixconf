@@ -8,7 +8,7 @@
 # https://github.com/by-architect/Nixup/blob/main/templates/default/configuration.nix
 { lib, pkgs, inputs, ... }:
 let
-  codefork = inputs.my-nixpkgs.packages.x86_64-linux.t3code-fork-android;
+  t3code = inputs.my-nixpkgs.packages.x86_64-linux.t3code-fork-android;
   # Magisk modules for passing Play Integrity (Google Wallet, MobilePay/Vipps,
   # bank apps) on a rooted phone. Plain release zips, pinned by hash and fetched
   # like any store path (CI prebuilds the phone-phobos closure into hestia).
@@ -93,16 +93,9 @@ in
   # android.packages.fdroid = [ "org.fdroid.fdroid" ];
   # android.packages.playstore = [ ];
 
-  # Straight from GitHub releases, newest one each build.
-  android.packages.obtainium = [
-    {
-      # The Android client only ships in the nightly pre-releases so far.
-      id = "com.t3tools.t3code";
-      url = "https://github.com/pingdotgg/t3code";
-      prerelease = true;
-      apkFilter = "^t3code-android-.*\\.apk$";
-    }
-  ];
+  # Straight from GitHub releases, newest one each build. T3 Code isn't here:
+  # the fork's build below installs under its package name instead.
+  android.packages.obtainium = [ ];
 
   # YouTube and Reddit with Morphe's patches, from j-hc's CI by way of my-nixpkgs
   # (hash-pinned there and bumped by its updater). The non-root APKs: Nixup can't
@@ -119,11 +112,12 @@ in
     #   am start --user 0 -a android.intent.action.VIEW -p com.reddit.frontpage -d '<link>'
     "com.reddit.frontpage" = reddit.apk;
     ${pkgs.microg-re.packageName} = pkgs.microg-re;
-    # The T3 Code fork's app (cramt/t3code, with car mode for Android Auto),
-    # built from source. Its Android SDK and NDK only run on x86_64, so it comes
-    # from the x86_64 package set; the APK itself is arm64, and the phone
-    # downloads it from cachix.
-    ${codefork.packageName} = codefork;
+    # T3 Code as the fork builds it (cramt/t3code, with car mode for Android
+    # Auto), under the official app's package name. Debug-signed, so the
+    # official app had to be uninstalled first. Built from source: its Android
+    # SDK and NDK only run on x86_64, so it comes from the x86_64 package set;
+    # the APK itself is arm64, and the phone downloads it from cachix.
+    ${t3code.packageName} = t3code;
   };
 
   # Gboard buzzes on every key whatever the system's keyboardVibration says, and
