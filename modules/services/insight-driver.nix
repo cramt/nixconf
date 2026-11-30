@@ -248,8 +248,11 @@
         five=$(q "max(cliproxy_quota_remaining_ratio{window=\"five_hour\"} and on(email) $next)") || five=""
         decide "$(awk -v age="$age" -v slack="$slack" -v five="''${five:-0}" \
           -v minSlack=${toString cfg.minSlack} -v minFive=${toString cfg.minFiveHour} 'BEGIN {
-            if (age == "" || slack == "") { print "skip: no quota metrics in prometheus"; exit }
+            if (age == "") { print "skip: no quota metrics in prometheus"; exit }
             if (age > 1800) { printf "skip: quota metrics are %ds old\n", age; exit }
+            # $next drops accounts at or under 5% of their week, so fresh metrics
+            # with no slack mean every account is spent, not that metrics are missing.
+            if (slack == "") { print "skip: no account has more than 5% of its 7-day quota left"; exit }
             ok = slack >= minSlack && five >= minFive
             printf "%s: next account 7-day surplus %.2f (want %.2f), best 5-hour %.2f (want %.2f)\n",
               ok ? "go" : "skip", slack, minSlack, five, minFive
