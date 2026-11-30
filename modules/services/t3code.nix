@@ -9,7 +9,7 @@
 #
 # The `subdomain` vhost skips authelia, because the apps can't get through a
 # browser login portal: t3code's own pairing is the boundary there. Off the
-# tailnet a client pairs once with `just t3_pair <host>`'s one-time code; on
+# tailnet a client pairs once with a pairing link from Settings; on
 # it, the fleet's tailnet trust signs Alex's machines in (t3code-fleet.nix).
 #
 # We used to compile T3 Connect (Ping's Clerk login + cloud relay) in for the

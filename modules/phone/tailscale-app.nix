@@ -10,7 +10,7 @@
 # (/data/system/users/0/res_<package>.xml, what RestrictionsManager reads), and
 # grants the VPN consent dialog's appop, then tells the app to connect. It
 # enrolls once per install of the app, and only counts it once the VPN is up:
-# reinstalling it, deleting the stamp, or a VPN that won't come up enrolls again.
+# reinstalling it, changing its tags, deleting the stamp, or a VPN that won't come up enrolls again.
 { ... }:
 {
   nixupModules.tailscaleApp = { config, lib, pkgs, ... }:
@@ -29,9 +29,19 @@
           default = "${config.networking.hostName}-vpn";
           description = "The app's node name; the phone's own name is the root tailscaled's.";
         };
+        tags = lib.mkOption {
+          type = lib.types.nonEmptyListOf (lib.types.strMatching "tag:[A-Za-z0-9][A-Za-z0-9-]*");
+          default = [ "tag:fleet" ];
+          description = "ACL tags the app's node joins with. Changing them enrolls it again.";
+        };
       };
 
-      config = lib.mkIf cfg.enable {
+      config = lib.mkIf cfg.enable (let
+        # A node's tags are fixed by the key it joined with, so the stamp covers
+        # them: new tags mean a fresh key and a fresh join.
+        tagsJson = builtins.toJSON cfg.tags;
+        stamp = "$installed ${lib.concatStringsSep "," cfg.tags}";
+      in {
         myNixup.apks.${package} = app;
 
         # Android starts and keeps the tunnel itself, from boot on. Without it the
@@ -76,7 +86,7 @@
               return 1
             }
 
-            if [ "$(cat ${state}/enrolled 2>/dev/null)" = "$installed" ]; then
+            if [ "$(cat ${state}/enrolled 2>/dev/null)" = "${stamp}" ]; then
               vpn_up && { echo "enrolled, VPN up"; exit 0; }
               connect && { echo "enrolled, VPN reconnected"; exit 0; }
               # Logged out, or a key that was never redeemed: enroll afresh.
@@ -89,7 +99,7 @@
               --data-urlencode "client_secret=$(cat ${config.myNixup.secrets.tailscaleNodeKey.path})" \
               | jq -er .access_token)
             key=$(curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $token" https://api.tailscale.com/api/v2/tailnet/-/keys \
-              -d '{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":["tag:fleet"]}}},"expirySeconds":3600,"description":"${cfg.hostname} app enrollment"}' \
+              -d '{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":${tagsJson}}}},"expirySeconds":3600,"description":"${cfg.hostname} app enrollment"}' \
               | jq -er .key)
 
             cat > ${restrictions} <<EOF
@@ -116,10 +126,10 @@
             # Stamped only once it has joined, so a failed login is retried on the
             # next run with a fresh key instead of being recorded as done.
             connect || { echo "${package} didn't bring its VPN up with the new key" >&2; exit 1; }
-            echo "$installed" > ${state}/enrolled
+            echo "${stamp}" > ${state}/enrolled
             echo "enrolled as ${cfg.hostname}"
           '';
         };
-      };
+      });
     };
 }

@@ -100,6 +100,10 @@ in
   # YouTube and Reddit with Morphe's patches, from j-hc's CI by way of my-nixpkgs
   # (hash-pinned there and bumped by its updater). The non-root APKs: Nixup can't
   # install a Magisk module, and Reddit only ships as an APK.
+  # The T3 Code app reaches the servers through the Tailscale app's node, so
+  # that's the node the servers have to know as Alex (myLib/t3code-fleet.nix).
+  myNixup.tailscaleApp.tags = [ "tag:fleet" "tag:t3-client" ];
+
   myNixup.apks = with pkgs.revanced-magisk-module.apps; {
     # Beside stock YouTube under its own name, signing in through microG.
     "app.morphe.android.youtube" = youtube.apk;
