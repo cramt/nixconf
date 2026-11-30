@@ -13,6 +13,14 @@
 # upserts each declared server and re-encrypts, so everything else in there
 # (learned LAN routes, servers added by hand) stays UI-owned.
 #
+# Every fleet server (myLib/t3code-fleet.nix) is declared, each by its
+# tailnet URL, except luna, which keeps t3.<domain> so it works off the tailnet
+# too. Environment ids are read off each server's /.well-known/t3/environment
+# at sync time. The sync runs at login and again from the app's launcher, right
+# before the app starts, which is the one moment it's sure not to be running:
+# a server that was offline at login gets its connection on the next launch.
+# Servers tailscale reports offline are skipped without waiting on a timeout.
+#
 # The stored credential is an ordinary bearer session, minted at sync time
 # over the tailnet: this host is one of the fleet's trusted clients there
 # (myLib/t3code-fleet.nix), so the server hands it a pairing code with no
@@ -40,8 +48,11 @@
     sharesHome = localServer.enable && localServer.user == cfg.user;
     appHome = "/home/${cfg.user}/${if sharesHome then ".t3-desktop" else ".t3"}";
     tailnetDomain = (import ../../myLib/site.nix).tailnet_domain;
+    fleet = import ../../myLib/t3code-fleet.nix;
+    self = config.networking.hostName;
     catalogEntries = lib.mapAttrsToList (name: r: {
       inherit (r) environmentId label;
+      node = name;
       url = lib.removeSuffix "/" r.url;
       tailnetUrl = lib.removeSuffix "/" r.tailnetUrl;
     }) cfg.servers
@@ -49,6 +60,7 @@
     # disk at sync time rather than declared.
     ++ lib.optional sharesHome {
       label = config.networking.hostName;
+      node = config.networking.hostName;
       url = "http://127.0.0.1:${toString config.port-selector.ports.t3code}";
       environmentIdFile = "/home/${localServer.user}/.t3/userdata/environment-id";
       tailnetUrl = "https://${config.networking.hostName}.${tailnetDomain}";
@@ -56,7 +68,7 @@
     entriesFile = (pkgs.formats.json {}).generate "t3code-remotes.json" catalogEntries;
     sync = pkgs.writeShellApplication {
       name = "t3code-remotes-sync";
-      runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.jq pkgs.openssl pkgs.libsecret pkgs.procps];
+      runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.jq pkgs.openssl pkgs.libsecret pkgs.procps config.services.tailscale.package];
       text = ''
         app=$(jq -r .productName ${pkgs.t3code-desktop}/libexec/t3code/apps/desktop/package.json)
         dir="${appHome}/userdata"
@@ -136,8 +148,28 @@
             --data @- "$tailnetUrl/oauth/token" | jq -r '.access_token // empty' || printf '%s' "$old"
         }
 
+        # Tailnet nodes that are up right now, so an offline server costs no
+        # timeout. Empty (tailscaled down) means everything is tried.
+        online=$(tailscale status --json 2>/dev/null \
+          | jq -c '[.Peer[]? | select(.Online) | .HostName]' 2>/dev/null || echo null)
+
         entries=$(jq -c '.[]' ${entriesFile} | while read -r e; do
+          label=$(jq -r .label <<<"$e")
+          node=$(jq -r .node <<<"$e")
+          if [ "$node" != ${lib.escapeShellArg self} ] \
+              && ! jq -e --arg n "$node" '. == null or any(.[]; . == $n)' <<<"$online" >/dev/null; then
+            echo "$label is offline; leaving it as it was"
+            continue
+          fi
           id=$(jq -r '.environmentId // empty' <<<"$e")
+          if [ -z "$id" ] && [ "$(jq -r '.environmentIdFile // empty' <<<"$e")" = "" ]; then
+            id=$(curl -sf --connect-timeout 3 --max-time 10 \
+              "$(jq -r .tailnetUrl <<<"$e")/.well-known/t3/environment" | jq -r '.environmentId // empty') || true
+            if [ -z "$id" ]; then
+              echo "$label didn't say its environment id; leaving it as it was"
+              continue
+            fi
+          fi
           if [ -z "$id" ]; then
             idFile=$(jq -r .environmentIdFile <<<"$e")
             if [ ! -s "$idFile" ]; then
@@ -216,11 +248,12 @@
               example = "https://t3.cramt.dk";
             };
             environmentId = lib.mkOption {
-              type = lib.types.str;
+              type = lib.types.nullOr lib.types.str;
+              default = null;
               description = ''
-                The server's ~/.t3/userdata/environment-id. The app keys
-                connections by it, so a wrong one shows as a second,
-                never-connecting server.
+                The server's ~/.t3/userdata/environment-id; null reads it off
+                the server at sync time. The app keys connections by it, so a
+                wrong one shows as a second, never-connecting server.
               '';
             };
             tailnetUrl = lib.mkOption {
@@ -230,12 +263,12 @@
             };
           };
         }));
-        default = {
-          luna = {
-            url = "https://t3.cramt.dk";
-            environmentId = "cbfdcf3a-5b4a-48b3-a0a5-32204601a282";
-          };
-        };
+        # Every fleet server but this host, whose own server sharesHome adds.
+        # luna stays on its public vhost: that's the connection id desktops
+        # already hold for it, and it works off the tailnet.
+        default = lib.mapAttrs (name: _: {
+          url = if name == fleet.hub then "https://t3.cramt.dk" else fleet.url name;
+        }) (lib.filterAttrs (name: _: name != self) fleet.servers);
       };
     };
 
@@ -251,16 +284,19 @@
       home-manager.users.${cfg.user} = { ... }: {
         # Last (1400), so it wraps whichever desktop app the earlier overlays
         # settled on: upstream's, or myNixOS.services.t3code.fork's (1200).
-        nixpkgs.overlays = lib.mkOrder 1400 (lib.optional sharesHome (final: prev: {
+        nixpkgs.overlays = lib.mkOrder 1400 [(final: prev: {
           t3code-desktop = prev.symlinkJoin {
             inherit (prev.t3code-desktop) name meta;
             paths = [prev.t3code-desktop];
             nativeBuildInputs = [final.makeWrapper];
-            # The app's own server would otherwise take the hostname as its
-            # label too (upstream's ServerEnvironmentLabel reads this first).
-            postBuild = "wrapProgram $out/bin/t3code-desktop --set T3CODE_HOME ${appHome} --set T3CODE_ENVIRONMENT_LABEL ${lib.escapeShellArg "${config.networking.hostName} desktop"}";
+            # The sync first, while the app is sure not to be running; a
+            # failed sync never keeps the app from starting.
+            postBuild = "wrapProgram $out/bin/t3code-desktop --run ${lib.escapeShellArg "${sync}/bin/t3code-remotes-sync || true"}"
+              # The app's own server would otherwise take the hostname as its
+              # label too (upstream's ServerEnvironmentLabel reads this first).
+              + lib.optionalString sharesHome " --set T3CODE_HOME ${appHome} --set T3CODE_ENVIRONMENT_LABEL ${lib.escapeShellArg "${config.networking.hostName} desktop"}";
           };
-        }));
+        })];
         systemd.user.services.t3code-remotes = {
           Unit = {
             Description = "Add our T3 Code servers to the desktop app's connections";
