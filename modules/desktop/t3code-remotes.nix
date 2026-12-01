@@ -166,12 +166,13 @@
         online=$(tailscale status --json 2>/dev/null \
           | jq -c '[.Peer[]? | select(.Online) | .HostName]' 2>/dev/null || echo null)
 
+        # The loop's stdout is the entry list jq -s collects; anything said goes to stderr.
         entries=$(jq -c '.[]' ${entriesFile} | while read -r e; do
           label=$(jq -r .label <<<"$e")
           node=$(jq -r .node <<<"$e")
           if [ "$node" != ${lib.escapeShellArg self} ] \
               && ! jq -e --arg n "$node" '. == null or any(.[]; . == $n)' <<<"$online" >/dev/null; then
-            echo "$label is offline; leaving it as it was"
+            echo "$label is offline; leaving it as it was" >&2
             continue
           fi
           id=$(jq -r '.environmentId // empty' <<<"$e")
@@ -179,14 +180,14 @@
             id=$(curl -sf --connect-timeout 3 --max-time 10 \
               "$(jq -r .tailnetUrl <<<"$e")/.well-known/t3/environment" | jq -r '.environmentId // empty') || true
             if [ -z "$id" ]; then
-              echo "$label didn't say its environment id; leaving it as it was"
+              echo "$label didn't say its environment id; leaving it as it was" >&2
               continue
             fi
           fi
           if [ -z "$id" ]; then
             idFile=$(jq -r .environmentIdFile <<<"$e")
             if [ ! -s "$idFile" ]; then
-              echo "$idFile missing, the server hasn't started yet; skipping $(jq -r .label <<<"$e")"
+              echo "$idFile missing, the server hasn't started yet; skipping $(jq -r .label <<<"$e")" >&2
               continue
             fi
             id=$(tr -d '[:space:]' < "$idFile")
@@ -194,7 +195,7 @@
           e=$(jq -c --arg id "$id" '. + {environmentId: $id, connectionId: "bearer:\($id):\(.url)"}' <<<"$e")
           token=$(token_for "$e")
           if [ -z "$token" ]; then
-            echo "no token for $(jq -r .label <<<"$e"): off the tailnet, or not trusted there; leaving it as it was"
+            echo "no token for $(jq -r .label <<<"$e"): off the tailnet, or not trusted there; leaving it as it was" >&2
             continue
           fi
           printf '%s' "$token" | jq -Rsc --argjson e "$e" '$e + {token: .}'
