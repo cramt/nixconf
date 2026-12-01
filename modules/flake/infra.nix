@@ -4,6 +4,8 @@
 # luna and executes it over ssh. `just deploy` runs `apply` with it before
 # touching any host.
 { inputs, lib, config, ... }: {
+  deployTargets.infra.infra = { };
+
   perSystem = { pkgs, system, ... }: lib.optionalAttrs (system == "x86_64-linux") (
     let
       tfConfig = inputs.terranix.lib.terranixConfiguration {
@@ -14,7 +16,7 @@
         extraArgs.lunaVhosts = config.flake.nixosConfigurations.luna.config.myNixOS.services.caddy.subdomains;
       };
 
-      stateHost = config.nixosHosts.luna.address;
+      stateHost = config.nixosHosts.luna.tailnetAddress;
 
       # perSystem pkgs doesn't allow unfree, and op is the only unfree bit here
       op = (import inputs.nixpkgs {

@@ -5,11 +5,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Common Commands
 
 ```bash
-# Deploy the fleet (deploy-rs): builds and activates on every host answering on
-# the network right now, skipping powered-off ones. Runs from any host; the
-# machine you run it on is just another target.
+# Deploy everything in `.#deployTargets`: infra (tofu), hosts (deploy-rs) and
+# phones (nixup-rebuild), each reached over the tailnet, skipping offline ones.
+# Runs from any host, on or off the LAN; the local machine is just another target.
 just deploy
-just deploy luna ganymede   # ...or narrow to named hosts
+just deploy luna phobos     # ...or narrow to named targets
 just deploy infra           # ...or just the Cloudflare infra (a bare deploy applies it first)
 just jobs=8 cores=8 deploy  # ...or lift the default nproc/4 x 2 build cap
 just on=luna deploy         # ...or have luna do the building: ships the flake (dirty tree included) and runs the deploy there
@@ -61,15 +61,15 @@ The flake-parts plumbing lives in `modules/flake/`:
 | File | Purpose |
 |------|---------|
 | `modules/flake/lib.nix` | Instantiates `myLib` and exposes it as `_module.args.myLib` to all flake modules |
-| `modules/flake/hosts.nix` | Discovers hosts by reading `hosts/`, declares the `nixosHosts` option (hostname → `{ config; nixpkgs; address; }`) and builds `flake.nixosConfigurations` via `myLib.mkSystem` |
-| `modules/flake/deploy.nix` | Derives `flake.deploy` (deploy-rs nodes) from `nixosHosts`; driven by `just deploy` |
+| `modules/flake/hosts.nix` | Discovers hosts by reading `hosts/`, declares the `nixosHosts` option (hostname → `{ config; nixpkgs; tailnetAddress; builder; ... }`) and builds `flake.nixosConfigurations` via `myLib.mkSystem` |
+| `modules/flake/deploy.nix` | Derives `flake.deploy` (deploy-rs nodes) from `nixosHosts`, and declares `deployTargets`: every `just deploy` target as a tagged union (`infra` / `nixos` / `phone`), each contributed by its owning module (`infra.nix`, here, `phones.nix`). A name can only carry one tag |
 | `modules/flake/systems.nix` | The `systems` list for `perSystem` |
 | `modules/flake/packages.nix` | `perSystem` packages: every `packages/<name>` plus images, `flash-<host>` SD flashers (eros, mercury, venus) , the x86 `installer-iso` / `flash-installer` USB and the `rosinante-iso` / `flash-rosinante` rescue USB (`images/rosinante`) |
 | `modules/flake/hm-modules.nix` | Typed accumulator options (`hmModules.default/features/bundles`) wired into `flake.homeManagerModules` once, to avoid freeform merge conflicts |
 
 The flake defines NixOS systems for hosts: `saturn`, `mars`, `luna`, `eros`, `ganymede`, `mercury`, `venus`. There is no host list — `modules/flake/hosts.nix` reads `hosts/`, so **every directory under `hosts/` is a NixOS host and a `just deploy` target**. To add one, create the folder. Everything else is derived from its name: the entrypoint (`configuration.nix`), `networking.hostName`, the user's `home.nix`, and the deploy address.
 
-A host only needs `hosts/<name>/host.nix` when it deviates from that; it takes `nixpkgs` (build from a vendor cache, as `eros` does with `nixpkgs-rpi`), `address` (when DNS can't resolve the bare hostname), and `builder` (join the build pool, below).
+A host only needs `hosts/<name>/host.nix` when it deviates from that; it takes `nixpkgs` (build from a vendor cache, as `eros` does with `nixpkgs-rpi`), and `builder` (join the build pool, below).
 
 ### myLib (`myLib/default.nix`)
 
@@ -105,7 +105,7 @@ Each host in `hosts/<name>/` has:
 - `configuration.nix` — top-level NixOS config; enables `myNixOS.*` options
 - `home.nix` — Home Manager config for the user; enables `myHomeManager.*` options. Picked up automatically as `home-users.cramt.userConfig`
 - `hardware-configuration.nix` — auto-generated hardware config
-- `host.nix` — *optional* flake-level knobs (`nixpkgs`, `address`, `builder`)
+- `host.nix` — *optional* flake-level knobs (`nixpkgs`, `builder`, `ciRunner`)
 - `ssh_host_ed25519_key.pub` — the host key; required for build pool members
 - `monitors.nix` — monitor layout (used for kernel `video=` params and wayland config)
 - `ssh.pub.nix` — host SSH public key
@@ -130,7 +130,7 @@ what makes `just deploy` able to reach a host at all).
 - **Packages**: `packages/` — every `packages/<name>/default.nix` is `pkgs.<name>` on every host and a flake package (CI prebuilds it), with no list to edit: `overlays/local-packages.nix` discovers them the way `hosts.nix` discovers hosts. A folder named after a nixpkgs attr shadows it. Consumers use `pkgs.<name>`, never `callPackage ../packages/...`. Everything in `cramt/my-nixpkgs` (`~/code/my-nixpkgs`, its own hourly updater) is overlaid whole; `packages/` is only for what isn't there, and a name in both fails eval.
 - **Zed extensions**: `packages/mkZedExtension.nix` builds an extension into Zed's `installed/<id>` layout (wasm32-wasip2 via fenix, tree-sitter parsers via `pkgsCross.wasi32`) so `modules/hm-features/zed.nix` can symlink it in. This is the only declarative route for extensions that aren't in Zed's registry — registry ones just go in the `extensions` list. Grammars are fetched at exactly the repo + revision the extension's own `extension.toml` declares, so they are never pinned separately.
 - **Scripts**: `scripts/` — Nix-defined scripts (`sway_gaming`, `keep_awake`, etc.).
-- **Phones**: rooted Android under Nixup (`inputs.nixup`), not NixOS. `phones/<name>/configuration.nix` is discovered into `nixupConfigurations.<name>` by `modules/flake/phones.nix`, which also hands it every `nixupModules.*` entry (`modules/phone/`: tailscale on the fleet tailnet, root ssh with the fleet keys, `myNixup.secrets`, and Tailscale's app as `<name>-vpn` for apps' traffic, enrolled by `tailscale-app.nix` with no taps: a one-off `tag:fleet` key minted from the OAuth client into the app's managed restrictions, always-on VPN) and re-exports `.#nixup-rebuild`/`.#nixup-config`/`.#nixup-play-login`. `just phone <name> [action]` applies one over adb or ssh; phones aren't in `just deploy`. Nixup's `toplevel` is profile data, not a derivation, so each phone is also exported as `packages.<system>.phone-<name>`: the profile written to the store, whose closure is everything the phone fetches, which is what CI prebuilds into the hestia cache (the phone reads luna's aarch64 daemon over the tailnet). Nixup options are NixOS-named but a separate module class: a `myNixOS` module can't be imported. Secrets: `myNixup.secrets.<name>` runs the same `op-secrets.sh` as a Nixup unit on the phone; the token is the rebuilding machine's `/etc/opnix-token`, which nixup-rebuild ships as an `android.secrets` file (read in place, never stored). No systemctl on a phone, so a changed value doesn't restart consumers. List apps as package-name strings (`android.packages.fdroid = [ "org.fdroid.fdroid" ]`), never `pkgs.fdroid.*`, which only exist under nixup-rebuild (it fetches the indexes) and break plain `nix eval`. APKs Nixup can't fetch itself (my-nixpkgs' `revanced-magisk-module`, `microg-re`) go in `myNixup.apks.<package-name> = <apk>` (`modules/phone/apks.nix`): the phone pulls them from cramt.cachix.org and a unit `pm install`s the ones that changed. Today: `phobos`, a OnePlus Nord CE5 (CPH2719, EU), Magisk on `init_boot`, root ssh at `phobos.tailaf2719.ts.net`. Nixup's fetch ignores `nix.settings.substituters`, so a freshly rooted phone needs `/data/adb/nixup/home/.config/nix/nix.conf` (cachix as `extra-substituters`) written by hand before its first `just phone`; after that `apks.nix`'s `nixup-fetch-caches` unit keeps it. adb's shell needs root granted once in Magisk → Superuser → + → Shell, or nixup-rebuild stops at "no root on the phone".
+- **Phones**: rooted Android under Nixup (`inputs.nixup`), not NixOS. `phones/<name>/configuration.nix` is discovered into `nixupConfigurations.<name>` by `modules/flake/phones.nix`, which also hands it every `nixupModules.*` entry (`modules/phone/`: tailscale on the fleet tailnet, root ssh with the fleet keys, `myNixup.secrets`, and Tailscale's app as `<name>-vpn` for apps' traffic, enrolled by `tailscale-app.nix` with no taps: a one-off `tag:fleet` key minted from the OAuth client into the app's managed restrictions, always-on VPN) and re-exports `.#nixup-rebuild`/`.#nixup-config`/`.#nixup-play-login`. `just deploy` switches each one over ssh on the tailnet; a freshly rooted phone, not on the tailnet yet, gets its first config over adb with `nix run .#nixup-rebuild -- switch --flake .#<name>`. Nixup's `toplevel` is profile data, not a derivation, so each phone is also exported as `packages.<system>.phone-<name>`: the profile written to the store, whose closure is everything the phone fetches, which is what CI prebuilds into the hestia cache (the phone reads luna's aarch64 daemon over the tailnet). Nixup options are NixOS-named but a separate module class: a `myNixOS` module can't be imported. Secrets: `myNixup.secrets.<name>` runs the same `op-secrets.sh` as a Nixup unit on the phone; the token is the rebuilding machine's `/etc/opnix-token`, which nixup-rebuild ships as an `android.secrets` file (read in place, never stored). No systemctl on a phone, so a changed value doesn't restart consumers. List apps as package-name strings (`android.packages.fdroid = [ "org.fdroid.fdroid" ]`), never `pkgs.fdroid.*`, which only exist under nixup-rebuild (it fetches the indexes) and break plain `nix eval`. APKs Nixup can't fetch itself (my-nixpkgs' `revanced-magisk-module`, `microg-re`) go in `myNixup.apks.<package-name> = <apk>` (`modules/phone/apks.nix`): the phone pulls them from cramt.cachix.org and a unit `pm install`s the ones that changed. Today: `phobos`, a OnePlus Nord CE5 (CPH2719, EU), Magisk on `init_boot`, root ssh at `phobos.tailaf2719.ts.net`. Nixup's fetch ignores `nix.settings.substituters`, so a freshly rooted phone needs `/data/adb/nixup/home/.config/nix/nix.conf` (cachix as `extra-substituters`) written by hand before its first `nixup-rebuild`; after that `apks.nix`'s `nixup-fetch-caches` unit keeps it. adb's shell needs root granted once in Magisk → Superuser → + → Shell, or nixup-rebuild stops at "no root on the phone".
 
 ### Home Manager Bundles
 
@@ -152,7 +152,7 @@ Cloudflare (DNS, email routing, workers) is Nix in `infra/`, rendered by terrani
 - `luna` — home server, 192.168.178.24. `ganymede` — 192.168.178.89. `eros` — 2GB RPi4 TV kiosk. `mars` — secondary desktop.
 - `mercury` — Terasic DE25-Nano (Agilex 5 SoC FPGA), headless, serial console only. Board support (kernel, boot chain, SD image) lives in our `A-H-Technology/nixos-fpga` flake (local checkout `~/code/nixos-fpga`); the host file only carries fleet bits. Kernel bumps come through that repo's `needs-hardware-test` PRs, never from nixconf. `nix run .#flash-mercury` writes its SD card with the opnix token baked in, like `flash-eros`.
 - `venus` — Digilent Zybo, the original (Zynq-7010, 32-bit armv7l, 512 MB), mercury's Xilinx counterpart; board support also in nixos-fpga. Cross-built from x86 by its own config (`nixpkgs.buildPlatform`), home-manager included, since Hydra caches nothing for armv7l; `nix build .#venus-img` is what gets flashed. Kernel and U-Boot are mainline and follow nixpkgs.
-- Fleet hostnames resolve over the router's DNS, so `just deploy` addresses hosts by name, not IP.
+- `just deploy` (deploy-rs, nixup-rebuild, `on=`) reaches every target at its MagicDNS name, never the LAN, so it works off the home network. The router's DNS still resolves bare hostnames on the LAN.
 - Daily browser is Zen. Firefox is installed on `mars` (profiles configured, never launched); helium is kept on `saturn` for the occasional chromium.
 - `/external_storage` is a mergerfs pool over slow HDDs — no heavy IO through the mergerfs mount.
 

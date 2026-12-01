@@ -52,19 +52,10 @@ let
         inputs.self.nixosConfigurations.${name};
   };
 
-  lanNodes = lib.mapAttrs
-    (name: host: nodeFor name // { hostname = host.address; })
+  # Over the tailnet, so a deploy works the same from off the home network.
+  nodes = lib.mapAttrs
+    (name: host: nodeFor name // { hostname = host.tailnetAddress; })
     config.nixosHosts;
-
-  # The same host and profile again, reached through its port forward. The
-  # `-remote` suffix is what the Justfile uses to leave these out of a bare
-  # `just deploy`: from the LAN, hairpin NAT means both would answer.
-  wanNodes = lib.mapAttrs'
-    (name: host: lib.nameValuePair "${name}-remote" (nodeFor name // {
-      hostname = host.wan.address;
-      sshOpts = [ "-p" (toString host.wan.port) ];
-    }))
-    (lib.filterAttrs (_: host: host.wan != null) config.nixosHosts);
 
   # Structure-only copy of the deploy tree; see the comment on `checks` below.
   schemaOnlyDeploy = inputs.self.deploy // {
@@ -76,9 +67,42 @@ let
       })
       inputs.self.deploy.nodes;
   };
+  inherit (lib) mkOption types;
 in
 {
-  flake.deploy = {
+  # Everything `just deploy` can deploy, as data the Justfile dispatches on.
+  # One tag per target, so a name can't be both a host and a phone: two files
+  # contributing different tags under one name fails at eval. Each kind is
+  # added by the module that owns it (phones.nix, infra.nix, below for hosts).
+  options.deployTargets = mkOption {
+    type = types.attrsOf (types.attrTag {
+      infra = mkOption {
+        description = "The Cloudflare/Tailscale infra (`nix run .#infra -- apply`). Goes first, so DNS for a new vhost exists before a host asks ACME for its cert.";
+        type = types.submodule { };
+      };
+      nixos = mkOption {
+        description = "A deploy-rs node of the same name.";
+        type = types.submodule {
+          options.address = mkOption { type = types.str; };
+        };
+      };
+      phone = mkOption {
+        description = "A nixupConfiguration, applied with nixup-rebuild over ssh.";
+        type = types.submodule {
+          options.address = mkOption { type = types.str; };
+        };
+      };
+    });
+    default = { };
+  };
+
+  config.deployTargets = lib.mapAttrs
+    (_: node: { nixos.address = node.hostname; })
+    nodes;
+
+  config.flake.deployTargets = config.deployTargets;
+
+  config.flake.deploy = {
     sshUser = "root";
     user = "root";
     # luna starts a lot of heavy units in one go (postgres, jellyfin,
@@ -88,7 +112,7 @@ in
     activationTimeout = 900;
     confirmTimeout = 120;
 
-    nodes = lanNodes // wanNodes;
+    inherit nodes;
   };
 
   # Schema validation for the above. Only for platforms we actually deploy to,
@@ -107,7 +131,7 @@ in
   # build. `just deploy` does that build against the hosts it's actually
   # deploying to, so the check buys nothing for its cost. Subtractive so
   # upstream's future checks still run by default.
-  perSystem = { system, ... }: {
+  config.perSystem = { system, ... }: {
     checks = lib.optionalAttrs (deployLibs ? ${system})
       (builtins.removeAttrs
         (deployLibs.${system}.deployChecks schemaOnlyDeploy)

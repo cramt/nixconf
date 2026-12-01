@@ -33,30 +33,15 @@ in
           default = inputs.nixpkgs;
           description = "Which nixpkgs flake to build the system from. Override per-host to match a vendor cache (e.g. nixos-raspberrypi).";
         };
-        address = lib.mkOption {
-          type = lib.types.str;
-          default = name;
-          description = "Where deploy-rs reaches this host. Bare hostnames resolve over the LAN's DNS; override if one can't.";
-        };
         tailnetAddress = lib.mkOption {
           type = lib.types.str;
           default = "${name}.${site.tailnet_domain}";
-          description = "The host's MagicDNS name on the fleet tailnet (myNixOS.services.tailscale). Fleet-internal traffic dials this, so it works off the LAN too.";
+          description = "The host's MagicDNS name on the fleet tailnet (myNixOS.services.tailscale). Deploys and the build pool dial this, so both work off the LAN, and no router DNS lease can point it at a dead address.";
         };
         ciRunner = lib.mkOption {
           type = lib.types.nullOr (lib.types.enum (lib.attrValues ciRunners));
           default = null;
           description = "GitHub Actions runner CI builds this host's toplevel on (modules/flake/ci.nix). null = the runner for its build platform, from myLib/ci-runners.nix.";
-        };
-        wan = lib.mkOption {
-          type = lib.types.nullOr (lib.types.submodule {
-            options = {
-              address = lib.mkOption { type = lib.types.str; };
-              port = lib.mkOption { type = lib.types.port; };
-            };
-          });
-          default = null;
-          description = "Route to the host from off the LAN (a router port forward). Adds a `<name>-remote` deploy target, used only when named.";
         };
         builder = lib.mkOption {
           type = lib.types.nullOr (lib.types.submodule {
