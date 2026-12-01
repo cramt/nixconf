@@ -4,6 +4,8 @@
 {
   lib,
   domain,
+  # insight-driver's options: the quota thresholds its tasks are scheduled on.
+  gate,
 }: let
   # No datasource on panels or targets: they fall back to the default, the one
   # provisioned prometheus. Pinning it by uid is what grafana#110740 breaks.
@@ -114,7 +116,8 @@
     });
 
   # An account's 7-day surplus over even pace, and the account reset-first
-  # routing spends next. Kept in step with insight-driver's gate.
+  # routing spends next. Kept in step with the fork's quota gate
+  # (cramt/t3code apps/server/src/fork/quota/quotaVerdict.ts).
   surplus = ''cliproxy_quota_remaining_ratio{window="seven_day"} - (cliproxy_quota_reset_timestamp_seconds{window="seven_day"} - time()) / 604800'';
   spentNext = ''bottomk(1, cliproxy_quota_reset_timestamp_seconds{window="seven_day"} and on(email) (cliproxy_quota_remaining_ratio{window="seven_day"} > 0.05))'';
 
@@ -895,7 +898,7 @@ in {
             legend = "even pace";
           }
           {
-            expr = "insight_driver_gate_min_surplus";
+            expr = "vector(${toString gate.minSlack})";
             legend = "batch threshold";
           }
         ];
@@ -1023,8 +1026,8 @@ in {
   };
 
   # progress-engine's insight batches (modules/services/insight-driver.nix):
-  # what the quota gate saw, when batches ran, and what they bought. Built to
-  # tune the gate's minSlack/minFiveHour against what a batch really burns.
+  # the quota the gate decides on, when batches ran, and what they bought. Built
+  # to tune minSlack/minFiveHour against what a batch really burns.
   insight = let
     # Stats here read the latest value as an instant query. These series only
     # change per gate check or batch, and a narrow panel's range step over 7
@@ -1058,17 +1061,10 @@ in {
         ];
       })
       (latest {
-        title = "Last gate check";
-        w = 4;
-        unit = "dateTimeFromNow";
-        queries = [{expr = "insight_driver_gate_timestamp_seconds * 1000";}];
-        options.textMode = "value";
-      })
-      (latest {
         title = "Gate surplus";
-        description = "7-day surplus over even pace of the account spent next, minus the threshold, at the last check; a batch needs it above 0.";
+        description = "7-day surplus over even pace of the account spent next, minus the threshold; a batch needs it above 0.";
         w = 4;
-        queries = [{expr = "insight_driver_gate_surplus - insight_driver_gate_min_surplus";}];
+        queries = [{expr = "sum(${surplus} and on(email) ${spentNext}) - ${toString gate.minSlack}";}];
         options.textMode = "value";
         fieldConfig.defaults = {
           decimals = 2;
@@ -1140,14 +1136,14 @@ in {
       })
       (timeseries {
         title = "7-day surplus vs threshold";
-        description = "What's left minus the share of the window still to run, for the account the proxy spends next, at each gate check.";
+        description = "What's left minus the share of the window still to run, for the account the proxy spends next.";
         queries = [
           {
-            expr = "insight_driver_gate_surplus";
+            expr = "sum(${surplus} and on(email) ${spentNext})";
             legend = "surplus";
           }
           {
-            expr = "insight_driver_gate_min_surplus";
+            expr = "vector(${toString gate.minSlack})";
             legend = "threshold";
           }
         ];
@@ -1160,11 +1156,11 @@ in {
         max = 1;
         queries = [
           {
-            expr = "insight_driver_gate_five_hour";
-            legend = "best usable 5-hour";
+            expr = ''max(cliproxy_quota_remaining_ratio{window="five_hour"} and on(email) ${spentNext})'';
+            legend = "spent next's 5-hour";
           }
           {
-            expr = "insight_driver_gate_min_five_hour";
+            expr = "vector(${toString gate.minFiveHour})";
             legend = "threshold";
           }
         ];
