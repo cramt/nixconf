@@ -1,6 +1,6 @@
 # T3 Code desktop app: saved connections to our own servers, so a desktop comes
-# up already paired with luna instead of someone pasting the secret into the
-# pairing screen on every machine.
+# up already paired with luna instead of someone pairing it by hand on every
+# machine.
 #
 # The app has no config file, env var or deep link for this. Its connection
 # list lives in ~/.t3/userdata/connection-catalog.json, encrypted with Electron
@@ -13,14 +13,31 @@
 # upserts each declared server and re-encrypts, so everything else in there
 # (learned LAN routes, servers added by hand) stays UI-owned.
 #
-# The stored credential is the server's shared secret itself
-# (myNixOS.services.t3code.sharedSecret): the server takes it as a bearer
-# token, so no pairing round-trip is needed.
+# Every fleet server (myLib/t3code-fleet.nix) is declared, each by its
+# tailnet URL, except luna, which keeps t3.<domain> so it works off the tailnet
+# too. Environment ids are read off each server's /.well-known/t3/environment
+# at sync time. The sync runs at login and again from the app's launcher, right
+# before the app starts, which is the one moment it's sure not to be running:
+# a server that was offline at login gets its connection on the next launch.
+# Servers tailscale reports offline are skipped without waiting on a timeout.
 #
-# A host that also runs the background server (myNixOS.services.t3code) can't
-# give the app ~/.t3: the server holds a lock on it and the app quits with
-# "This T3 home is unavailable". The app gets its own T3CODE_HOME there, and the
-# local server is added as one more connection, like luna.
+# The stored credential is an ordinary bearer session, minted at sync time
+# over the tailnet: this host is one of the fleet's trusted clients there
+# (myLib/t3code-fleet.nix), so the server hands it a pairing code with no
+# credential, which is exchanged for the token. A token that still works is
+# kept, so sessions don't pile up in the server's Sharing & access. Off the
+# tailnet, or with the server down, the old entry stays as it was.
+#
+# On a host that also runs the background server (myNixOS.services.t3code),
+# the app runs with its own built-in server off (localEnvironmentEnabled, in
+# <appHome>/userdata/desktop-settings.json) and uses the background server as
+# a saved connection. Both share ~/.t3, which is safe because only a running
+# built-in server takes the home's lock, and the shared environment-id is how
+# the app knows that connection is "this computer". Upstream has no way to make
+# an outside server the app's primary, so the primary-only bits are gone
+# there: the folder picker, dropping folders on the composer, and loopback
+# previews (they go through the server's preview tunnel instead). The threads
+# from when the app had its own server on these hosts are in ~/.t3-desktop.
 #
 # `networkAccess` flips the app's own "Network access" and "Tailscale HTTPS"
 # switches. They live in <appHome>/userdata/desktop-settings.json, which the
@@ -33,25 +50,38 @@
     cfg = config.myNixOS.t3code-remotes;
     localServer = config.myNixOS.services.t3code;
     sharesHome = localServer.enable && localServer.user == cfg.user;
-    appHome = "/home/${cfg.user}/${if sharesHome then ".t3-desktop" else ".t3"}";
-    secretName = name: "t3codeRemote${lib.toUpper (lib.substring 0 1 name)}${lib.substring 1 (-1) name}";
+    appHome = "/home/${cfg.user}/.t3";
+    # Merged into the app's desktop-settings.json, which the managed policy
+    # can't lock.
+    desktopSettings =
+      lib.optionalAttrs sharesHome {localEnvironmentEnabled = false;}
+      // lib.optionalAttrs cfg.networkAccess.enable {
+        serverExposureMode = "network-accessible";
+        tailscaleServeEnabled = true;
+        tailscaleServePort = cfg.networkAccess.servePort;
+      };
+    tailnetDomain = (import ../../myLib/site.nix).tailnet_domain;
+    fleet = import ../../myLib/t3code-fleet.nix;
+    self = config.networking.hostName;
     catalogEntries = lib.mapAttrsToList (name: r: {
       inherit (r) environmentId label;
+      node = name;
       url = lib.removeSuffix "/" r.url;
-      secretPath = config.myNixOS.secrets.${secretName name}.path;
+      tailnetUrl = lib.removeSuffix "/" r.tailnetUrl;
     }) cfg.servers
     # The server mints its environment id on first start, so it's read off
     # disk at sync time rather than declared.
     ++ lib.optional sharesHome {
       label = config.networking.hostName;
+      node = config.networking.hostName;
       url = "http://127.0.0.1:${toString config.port-selector.ports.t3code}";
       environmentIdFile = "/home/${localServer.user}/.t3/userdata/environment-id";
-      secretPath = config.myNixOS.secrets.t3codeSharedSecret.path;
+      tailnetUrl = "https://${config.networking.hostName}.${tailnetDomain}";
     };
     entriesFile = (pkgs.formats.json {}).generate "t3code-remotes.json" catalogEntries;
     sync = pkgs.writeShellApplication {
       name = "t3code-remotes-sync";
-      runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.openssl pkgs.libsecret pkgs.procps];
+      runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.jq pkgs.openssl pkgs.libsecret pkgs.procps config.services.tailscale.package];
       text = ''
         app=$(jq -r .productName ${pkgs.t3code-desktop}/libexec/t3code/apps/desktop/package.json)
         dir="${appHome}/userdata"
@@ -100,9 +130,59 @@
           fi
         fi
 
-        # Secrets are read into jq here, never onto a command line.
+        # The token already in the catalog if the server still takes it, else a
+        # fresh one minted through tailnet trust, else nothing. Tokens travel
+        # through files and stdin, never a command line.
+        token_for() {
+          local e=$1 connection url tailnetUrl old code
+          connection=$(jq -r .connectionId <<<"$e")
+          url=$(jq -r .url <<<"$e")
+          tailnetUrl=$(jq -r .tailnetUrl <<<"$e")
+          old=$(jq -r --arg c "$connection" \
+            '(.credentials // [])[] | select(.connectionId == $c) | .credential.token // empty' <<<"$current")
+          if [ -n "$old" ] && printf 'header = "Authorization: Bearer %s"\n' "$old" \
+              | curl -sf --max-time 10 -K - "$url/api/auth/session" | jq -e .authenticated >/dev/null; then
+            printf '%s' "$old"
+            return
+          fi
+          code=$(curl -sf --max-time 10 -H 'content-type: application/json' \
+              -d '{"label":"${config.networking.hostName} desktop app"}' \
+              "$tailnetUrl/api/auth/pairing-token" | jq -r '.credential // empty') || true
+          if [ -z "$code" ]; then
+            printf '%s' "$old"
+            return
+          fi
+          printf 'subject_token=%s' "$code" | curl -sf --max-time 10 \
+            --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            --data-urlencode subject_token_type=urn:t3:params:oauth:token-type:environment-bootstrap \
+            --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+            --data-urlencode "client_label=${config.networking.hostName} desktop app" \
+            --data-urlencode client_device_type=desktop \
+            --data @- "$tailnetUrl/oauth/token" | jq -r '.access_token // empty' || printf '%s' "$old"
+        }
+
+        # Tailnet nodes that are up right now, so an offline server costs no
+        # timeout. Empty (tailscaled down) means everything is tried.
+        online=$(tailscale status --json 2>/dev/null \
+          | jq -c '[.Peer[]? | select(.Online) | .HostName]' 2>/dev/null || echo null)
+
         entries=$(jq -c '.[]' ${entriesFile} | while read -r e; do
+          label=$(jq -r .label <<<"$e")
+          node=$(jq -r .node <<<"$e")
+          if [ "$node" != ${lib.escapeShellArg self} ] \
+              && ! jq -e --arg n "$node" '. == null or any(.[]; . == $n)' <<<"$online" >/dev/null; then
+            echo "$label is offline; leaving it as it was"
+            continue
+          fi
           id=$(jq -r '.environmentId // empty' <<<"$e")
+          if [ -z "$id" ] && [ "$(jq -r '.environmentIdFile // empty' <<<"$e")" = "" ]; then
+            id=$(curl -sf --connect-timeout 3 --max-time 10 \
+              "$(jq -r .tailnetUrl <<<"$e")/.well-known/t3/environment" | jq -r '.environmentId // empty') || true
+            if [ -z "$id" ]; then
+              echo "$label didn't say its environment id; leaving it as it was"
+              continue
+            fi
+          fi
           if [ -z "$id" ]; then
             idFile=$(jq -r .environmentIdFile <<<"$e")
             if [ ! -s "$idFile" ]; then
@@ -111,8 +191,13 @@
             fi
             id=$(tr -d '[:space:]' < "$idFile")
           fi
-          jq -c --arg id "$id" --rawfile token "$(jq -r .secretPath <<<"$e")" \
-            '. + {environmentId: $id, token: ($token | rtrimstr("\n")), connectionId: "bearer:\($id):\(.url)"}' <<<"$e"
+          e=$(jq -c --arg id "$id" '. + {environmentId: $id, connectionId: "bearer:\($id):\(.url)"}' <<<"$e")
+          token=$(token_for "$e")
+          if [ -z "$token" ]; then
+            echo "no token for $(jq -r .label <<<"$e"): off the tailnet, or not trusted there; leaving it as it was"
+            continue
+          fi
+          printf '%s' "$token" | jq -Rsc --argjson e "$e" '$e + {token: .}'
         done | jq -s .)
 
         updated=$(jq -c --argjson entries "$entries" '
@@ -132,12 +217,11 @@
           | openssl enc -aes-128-cbc -K "$key" -iv "$iv"; } | base64 -w0)
         jq -n --arg c "$encrypted" '{version: 1, encryptedCatalog: $c}' > "$catalog.new"
         mv "$catalog.new" "$catalog"
-        ${lib.optionalString cfg.networkAccess.enable ''
+        ${lib.optionalString (desktopSettings != {}) ''
 
           settings="$dir/desktop-settings.json"
           [ -s "$settings" ] || echo '{}' > "$settings"
-          jq --argjson port ${toString cfg.networkAccess.servePort} \
-            '. + {serverExposureMode: "network-accessible", tailscaleServeEnabled: true, tailscaleServePort: $port}' \
+          jq --argjson patch ${lib.escapeShellArg (builtins.toJSON desktopSettings)} '. + $patch' \
             "$settings" > "$settings.new"
           mv "$settings.new" "$settings"
         ''}
@@ -176,61 +260,58 @@
               example = "https://t3.cramt.dk";
             };
             environmentId = lib.mkOption {
-              type = lib.types.str;
+              type = lib.types.nullOr lib.types.str;
+              default = null;
               description = ''
-                The server's ~/.t3/userdata/environment-id. The app keys
-                connections by it, so a wrong one shows as a second,
-                never-connecting server.
+                The server's ~/.t3/userdata/environment-id; null reads it off
+                the server at sync time. The app keys connections by it, so a
+                wrong one shows as a second, never-connecting server.
               '';
             };
-            sharedSecret = lib.mkOption {
+            tailnetUrl = lib.mkOption {
               type = lib.types.str;
-              description = "1Password reference to the server's myNixOS.services.t3code.sharedSecret.";
+              default = "https://${name}.${tailnetDomain}";
+              description = "Where a session is minted, through the server's tailnet trust.";
             };
           };
         }));
-        default = {
-          luna = {
-            url = "https://t3.cramt.dk";
-            environmentId = "cbfdcf3a-5b4a-48b3-a0a5-32204601a282";
-            sharedSecret = "op://Homelab/T3Code/password";
-          };
-        };
+        # Every fleet server but this host, whose own server sharesHome adds.
+        # luna stays on its public vhost: that's the connection id desktops
+        # already hold for it, and it works off the tailnet.
+        default = lib.mapAttrs (name: _: {
+          url = if name == fleet.hub then "https://t3.cramt.dk" else fleet.url name;
+        }) (lib.filterAttrs (name: _: name != self) fleet.servers);
       };
     };
 
     config = lib.mkIf cfg.enable {
       assertions = [{
-        assertion = sharesHome -> localServer.sharedSecret != null;
-        message = "myNixOS.t3code-remotes adds this host's own t3code server as a connection, which needs myNixOS.services.t3code.sharedSecret.";
+        assertion = cfg.networkAccess.enable -> !sharesHome;
+        message = "myNixOS.t3code-remotes.networkAccess exposes the app's own server, which is off on a host running myNixOS.services.t3code; that server is already on the tailnet.";
       }];
 
       # The app runs its own server out of appHome, which reads the same policy.
+      # With the background server it's the server's own home, already listed.
       services.t3code.policy = {
         enable = true;
-        homes = [{ path = appHome; inherit (cfg) user; }];
+        homes = lib.optional (!sharesHome) { path = appHome; inherit (cfg) user; };
       };
 
       services.tailscale.extraSetFlags = lib.mkIf cfg.networkAccess.enable ["--operator=${cfg.user}"];
 
-      myNixOS.secrets = lib.mapAttrs' (name: r:
-        lib.nameValuePair (secretName name) {
-          reference = r.sharedSecret;
-          owner = cfg.user;
-          mode = "0400";
-        }) cfg.servers;
-
       home-manager.users.${cfg.user} = { ... }: {
         # Last (1400), so it wraps whichever desktop app the earlier overlays
         # settled on: upstream's, or myNixOS.services.t3code.fork's (1200).
-        nixpkgs.overlays = lib.mkOrder 1400 (lib.optional sharesHome (final: prev: {
+        nixpkgs.overlays = lib.mkOrder 1400 [(final: prev: {
           t3code-desktop = prev.symlinkJoin {
             inherit (prev.t3code-desktop) name meta;
             paths = [prev.t3code-desktop];
             nativeBuildInputs = [final.makeWrapper];
-            postBuild = "wrapProgram $out/bin/t3code-desktop --set T3CODE_HOME ${appHome}";
+            # The sync first, while the app is sure not to be running; a
+            # failed sync never keeps the app from starting.
+            postBuild = "wrapProgram $out/bin/t3code-desktop --run ${lib.escapeShellArg "${sync}/bin/t3code-remotes-sync || true"}";
           };
-        }));
+        })];
         systemd.user.services.t3code-remotes = {
           Unit = {
             Description = "Add our T3 Code servers to the desktop app's connections";

@@ -214,19 +214,6 @@ install host addr="installer" mode="mount":
 phone name action="switch" *args:
     nix run .#nixup-rebuild -- {{action}} --flake .#{{name}} {{args}}
 
-# Runs as cramt so it reads the server's ~/.t3 state, and by absolute path
-# because a non-interactive ssh shell has no user profile on PATH.
-#
-# Print a T3 Code host's connection string, pairing token and QR (`just t3_pair saturn`)
-t3_pair host="luna":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ "{{host}}" = "$(hostname)" ]; then
-      /run/current-system/sw/bin/t3 pair --base-dir "$HOME/.t3"
-    else
-      ssh "cramt@{{host}}" /run/current-system/sw/bin/t3 pair --base-dir /home/cramt/.t3
-    fi
-
 clean_ruby:
     rm -rf ~/.local/share/gem/
 

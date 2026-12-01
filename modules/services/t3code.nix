@@ -3,15 +3,14 @@
 # managed policy, Device panel tools, and declared projects and scheduled
 # tasks. Hosts set those directly. This file only adds what's ours:
 #  - the port through port-selector, and the caddy vhost
-#  - secrets from op-secrets: the shared pairing secret and the on-disk SSH key
+#  - the on-disk SSH key, from op-secrets
 #  - home-manager ssh/git config for headless hosts' agents
 #  - the CLIProxyAPI usage hub (fed by cli-proxy-api.nix) and OTLP metrics
 #
-# With `sharedSecret` set, the pairing code is a fixed secret from 1Password
-# instead of `just t3_pair`'s one-time token, and it works any number of times,
-# so a browser can bookmark `https://<subdomain>/pair#token=<secret>`. The
-# vhost then skips authelia, because the apps can't get through a browser
-# login portal: t3code's own auth is the boundary.
+# The `subdomain` vhost skips authelia, because the apps can't get through a
+# browser login portal: t3code's own pairing is the boundary there. Off the
+# tailnet a client pairs once with a pairing link from Settings; on
+# it, the fleet's tailnet trust signs Alex's machines in (t3code-fleet.nix).
 #
 # We used to compile T3 Connect (Ping's Clerk login + cloud relay) in for the
 # off-LAN case. Its relay client downloaded its own cloudflared into
@@ -43,9 +42,7 @@
     # Gated on every secret t3code reads (myNixOS.secrets.userServices), and
     # the units that only make sense with it up: declare would otherwise run
     # against a server that isn't there and retry forever.
-    secretGated =
-      ["t3code" "t3code-declare"]
-      ++ lib.optional (config.services.t3code.linkedEnvironments.peers != {}) "t3code-link-peers";
+    secretGated = ["t3code" "t3code-declare"];
     prepareSshKey = pkgs.writeShellApplication {
       name = "t3code-prepare-ssh-key";
       runtimeInputs = [pkgs.coreutils];
@@ -69,23 +66,7 @@
         type = lib.types.nullOr lib.types.str;
         default = null;
         example = "t3";
-        description = ''
-          Expose the server as this caddy vhost: behind the authelia passkey
-          portal, or with `sharedSecret`, behind t3code's own pairing alone.
-        '';
-      };
-      sharedSecret = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        # The fleet's links pair with it (t3code-fleet.nix).
-        default = (import ../../myLib/t3code-fleet.nix).sharedSecret;
-        example = "op://Homelab/T3Code/password";
-        description = ''
-          1Password reference to a fixed pairing secret, at least 32
-          characters (upstream refuses to start on a shorter one). Every client
-          pairs with it, and the `subdomain` vhost drops authelia so the apps
-          can reach it. After rotating it, restart the user unit:
-          `systemctl --user -M <user>@ restart t3code`.
-        '';
+        description = "Expose the server as this caddy vhost, behind t3code's own pairing.";
       };
       usageHub = lib.mkOption {
         type = lib.types.nullOr (lib.types.submodule {
@@ -169,7 +150,6 @@
           inherit (cfg) user;
           inherit port;
           openFirewall = true;
-          sharedSecretFile = lib.mkIf (cfg.sharedSecret != null) config.myNixOS.secrets.t3codeSharedSecret.path;
           preStart = lib.optional cfg.onDiskSshKey.enable (lib.getExe prepareSshKey);
           # Threads that were mid-turn when the server stopped (deploy, crash,
           # reboot) resume with a "continue where you left off" prompt.
@@ -205,20 +185,14 @@
         myNixOS.services.caddy.serviceMap = lib.mkIf (cfg.subdomain != null) {
           ${cfg.subdomain} = {
             inherit port;
-            forward-auth = cfg.sharedSecret == null;
+            forward-auth = false;
           };
         };
 
-        # userServices only gates the start; after rotating either secret,
-        # restart the user service by hand:
+        # userServices only gates the start; after rotating the key, restart
+        # the user service by hand:
         #   systemctl --user -M cramt@ restart t3code
         myNixOS.secrets = {
-          t3codeSharedSecret = lib.mkIf (cfg.sharedSecret != null) {
-            reference = cfg.sharedSecret;
-            owner = cfg.user;
-            mode = "0400";
-            userServices = secretGated;
-          };
           # The 1Password item is still named after paseo, which first needed
           # the key on disk; it holds the Personal key (the one in myLib/keys.nix).
           personalSshKey = lib.mkIf cfg.onDiskSshKey.enable {

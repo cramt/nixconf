@@ -9,6 +9,11 @@
 { ... }:
 let
   fleetTag = "tag:fleet";
+  # Who T3 Code servers treat as Alex with no sign-in (myLib/t3code-fleet.nix
+  # trustedClients). Owned by the fleet tag so the fleet's OAuth client, scoped
+  # to tag:fleet, can mint keys carrying it (the phone's Tailscale app enrolls
+  # that way, modules/phone/tailscale-app.nix).
+  t3ClientTag = "tag:t3-client";
 in
 {
   resource.tailscale_acl.fleet = {
@@ -16,7 +21,10 @@ in
     overwrite_existing_content = true;
     acl = builtins.toJSON {
       # nodeAuthKey's OAuth client can only mint keys for tags listed here.
-      tagOwners.${fleetTag} = [ "autogroup:admin" ];
+      tagOwners = {
+        ${fleetTag} = [ "autogroup:admin" ];
+        ${t3ClientTag} = [ fleetTag "autogroup:admin" ];
+      };
       # Single owner: every node reaches every node, like the LAN.
       grants = [{ src = [ "*" ]; dst = [ "*" ]; ip = [ "*" ]; }];
     };

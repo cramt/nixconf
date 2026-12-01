@@ -69,18 +69,21 @@ a window whose app gave it no sizing border keeps its client area when the
 title bar goes (the window shrinks around it) and is never resized, only
 moved; and a window without a frame is placed by its window rect.
 
-32. **League's bottom edge works.** Open the League client next to another
-    window, so it sits in a half-width tile, then start a game (windowed
-    2560x1440 in `game.cfg`). The game has no title bar. Quote its
-    `shell.log` verdict and fit lines (expect `asked for 2559x1438, took
-    WxH ...: letterboxed` with WxH its own client size, once, not
-    repeating), and its window rect, client rect, style and
-    `DWMWA_EXTENDED_FRAME_BOUNDS` with the monitor's. Window rect and client
-    rect are the same size, centred in the tile, not past the monitor. Ask
-    Alex, in game: can she click along the bottom edge, and does the camera
-    pan at the bottom and right edges? If it still fails, ask how tall the
-    dead strip is, and whether Borderless (`WindowMode=2`) has it too.
-    Screenshot.
+32. **League's game keeps one size, and its bottom edge works.** Open the
+    League client next to another window, so it sits in a half-width tile,
+    then start a game (windowed 2560x1440 in `game.cfg`). The game keeps its
+    own title bar now: the shell no longer strips fixed-size windows, and
+    places them by their client area, so the caption may sit above the
+    monitor's top edge, out of sight. Quote its `shell.log` verdict and fit
+    lines: at most one `letterboxed` line per real size change, with `took`
+    its client size, and no shrinking `took` (2026-11-30 lost 10x10 per
+    re-tile). Re-tile 5+ times (open and close a console next to it, switch
+    workspaces and back) and quote its window rect, client rect and style
+    each time: the client rect is the same size every time, centred in its
+    tile and wholly on the monitor. Ask Alex, in game: can she click along
+    the bottom edge, does the camera pan at the bottom and right edges, and
+    does the cursor sit where the game draws it? If it still fails, ask how
+    tall the dead strip is. Screenshot.
 33. **Ordinary windows fill their tiles, with no false letterbox.** Open a
     cmd console (Super+T, then `claude` in it) and Firefox side by side,
     then a third window, then close the third: both fill their tiles edge
@@ -90,13 +93,19 @@ moved; and a window without a frame is placed by its window rect.
     other small border) is this bug back: quote it with the window's style.
 34. **PrintScreen opens the snip overlay.** Press PrintScreen (SendInput
     `VK_SNAPSHOT`, or ask Alex to press the physical key). The Snipping Tool's
-    region overlay shows (screenshot). `shell.log` has `launched "ms-screenclip:"`
-    or `launching "ms-screenclip:" failed: ...; starting "SnippingTool.exe /clip" instead`.
-    Quote which one. Snip a region (drag across it): the snip is on the clipboard
+    region overlay shows (screenshot). `shell.log` has `launched "ms-screenclip:":
+    pid N (integrity 0x2000, uiAccess 0)`: it goes through a hidden
+    `cmd /c start` now, because launched straight from the shell it came up at
+    high integrity with uiAccess and never showed (2026-11-30). Quote it, and
+    `Get-Process SnippingTool` with its integrity if it's running. Snip a region (drag across it): the snip is on the clipboard
     (`Get-Clipboard -Format Image` isn't empty) and a new file is in
-    `Pictures\Screenshots`. If the URI "launched" but nothing showed, say so:
-    the handler might need explorer, and then the fallback has to be forced.
-    Win+Shift+S does the same.
+    `Pictures\Screenshots`. If it launched but nothing showed, say so: the
+    handler might need explorer. Win+Shift+S does the same.
+49. **A minimised window leaves its tile.** With the League client next to
+    a console, start a game (the client minimises itself) or minimise any
+    tiled window: `shell.log` has `minimized by its app; out of the tiling`
+    for it, the other tiles take its room, and no `took 160x28` line
+    follows. Restoring it puts it back in the tiling.
 
 1. **`\\wsl$` reaches the install from Windows.** `dir \\wsl$\defenestrate\linux\home\cramt`
    lists the Linux home. Before this fix, the elevated logon task's mounts

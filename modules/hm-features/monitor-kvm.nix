@@ -1,4 +1,6 @@
-# Flip the Philips 49M2C8900 between mars and saturn from a hotkey.
+# Flip the Philips 49M2C8900 between mars and saturn from a hotkey: Super+Shift+'
+# (the key left of Enter), bound in cosmic.nix and niri.nix. Bound by keysym on
+# the dk layout: the keyboard has no F-row, and dk has no plain backslash key.
 #
 # The monitor's built-in KVM is on Auto, so the USB hub (keyboard/mouse)
 # follows whichever video input is on screen: switching the input over DDC/CI
@@ -20,8 +22,12 @@
 
     toggle = pkgs.writeShellApplication {
       name = "monitor-kvm-toggle";
-      runtimeInputs = [ pkgs.ddcutil ];
+      runtimeInputs = [ pkgs.ddcutil pkgs.systemd ];
       text = ''
+        # Spawned from a compositor hotkey, output goes nowhere; send it to the
+        # journal (journalctl --user -t monitor-kvm) so a failed press is visible.
+        [ -t 2 ] || exec > >(systemd-cat -t monitor-kvm) 2>&1
+
         ddc() { ddcutil --mccs 2.2 --sn ${cfg.serial} "$@"; }
 
         # --terse prints e.g. "VCP 60 SNC x15"
@@ -31,6 +37,7 @@
           x0f) next=0x15 ;; # saturn -> mars
           *) echo "unexpected input source '$current'" >&2; exit 1 ;;
         esac
+        echo "input $current -> $next"
         # Read-back right after a switch races the monitor's re-sync and fails
         # spuriously; the screen changing is the confirmation.
         ddc setvcp 60 "$next" --noverify

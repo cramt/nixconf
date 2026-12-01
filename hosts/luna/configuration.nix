@@ -77,8 +77,8 @@
       insight-driver.enable = true;
       # T3 Code server: offload coding-agent work to luna from the mars/saturn
       # desktop app. Runs as cramt so agents get git/ssh + the agent CLIs
-      # (dev bundle). At t3.<domain> the passkey is the only login; LAN
-      # clients (the desktop app) pair with `just t3_pair`.
+      # (dev bundle). Alex's tailnet machines are signed in by tailnet
+      # identity (myLib/t3code-fleet.nix); anything else pairs from Settings.
       t3code = {
         enable = true;
         user = "cramt";
