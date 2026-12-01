@@ -93,10 +93,11 @@
       systemd.services.nix-free-space = {
         description = "Size the nix daemon's min-free/max-free off the store's filesystem";
         wantedBy = [ "sockets.target" "multi-user.target" ];
-        before = [ "nix-daemon.socket" "nix-daemon.service" ];
+        before = [ "nix-daemon.socket" "nix-daemon.service" "shutdown.target" ];
         after = [ "local-fs.target" ];
         requires = [ "local-fs.target" ];
         unitConfig.DefaultDependencies = false;
+        conflicts = [ "shutdown.target" ];
         path = [ pkgs.coreutils ];
         serviceConfig = {
           Type = "oneshot";
