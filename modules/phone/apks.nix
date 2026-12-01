@@ -80,13 +80,15 @@ in
             # streams one. Through a pipe, not a redirect: SELinux won't let
             # system_server read an fd of the store's adb_data_file ("Failed
             # transaction"). The stamp is the store path last installed: a new
-            # build reinstalls, an app removed by hand comes back.
+            # build reinstalls, an app removed by hand comes back. --user 0:
+            # an app uninstalled for the user (Nixup dropping one it owned,
+            # debloat) keeps its APK, and plain `pm path` still finds that.
             # One that fails (stock Reddit still installed: another signer)
             # doesn't hold up the rest; the unit fails after them.
             script = ''
               failed=
             '' + lib.concatStrings (lib.mapAttrsToList (name: apk: ''
-              if [ "$(cat ${state}/${name} 2>/dev/null)" != ${apk} ] || [ -z "$(pm path ${name} 2>/dev/null)" ]; then
+              if [ "$(cat ${state}/${name} 2>/dev/null)" != ${apk} ] || [ -z "$(pm path --user 0 ${name} 2>/dev/null)" ]; then
                 echo "installing ${name} from ${apk}"
                 if cat ${apk} | pm install -r -S "$(stat -c %s ${apk})"; then
                   echo ${apk} > ${state}/${name}
