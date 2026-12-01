@@ -4,7 +4,10 @@
 # serves through a local HTTP daemon, never to Nix directly, hence luna.
 #
 # The server is whichever host site.hestia.host names, so there is no second
-# switch that could disagree with where the clients point.
+# switch that could disagree with where the clients point. A host with
+# work-tailnet runs its own daemon on localhost instead: while the work profile
+# is active it's off the fleet tailnet and can't see luna, but the package is
+# public, so it can read ghcr itself.
 #
 # Unsigned narinfos, so `trusted=true`: only this repo's workflows can push
 # to the package (fork PRs get read-only tokens), the same people a cachix
@@ -22,10 +25,15 @@ in {
   }: let
     cfg = config.myNixOS.services.hestia-cache;
     isServer = config.networking.hostName == h.host;
+    servesItself = isServer || config.myNixOS.services.work-tailnet.enable;
     address =
-      if isServer
+      if servesItself
       then "127.0.0.1"
       else "${h.host}.${site.tailnet_domain}";
+    listen =
+      if isServer
+      then "[::]"
+      else "127.0.0.1";
     # v4.0.0-beta.3 can't read a public ghcr package anonymously, which is all
     # luna does: it asks the token endpoint for pull,push (ghcr denies the whole
     # request), and without a GitHub token it doesn't know it's on ghcr, lists
@@ -53,7 +61,7 @@ in {
           h.ports;
       }
 
-      (lib.mkIf isServer {
+      (lib.mkIf servesItself {
         port-selector.set-ports =
           lib.mapAttrs' (system: port: lib.nameValuePair (toString port) "hestia-${system}") h.ports;
 
@@ -72,7 +80,7 @@ in {
                     "serve"
                     "--read-only"
                     "--listen"
-                    "[::]:${toString port}"
+                    "${listen}:${toString port}"
                     "--socket"
                     "/run/hestia-${system}/hook.sock"
                     "--system"
