@@ -216,7 +216,7 @@
           title = "insight batch";
           project = cfg.checkout;
           enabled = lib.elem "insight" cfg.products;
-          schedule.quota = quota;
+          schedule.quota = quota // {cooldownMinutes = 120;};
           model.model = "claude-opus-5-5";
           prompt = ''
             Run one insight batch with the insight-batch skill, state dir
@@ -227,7 +227,7 @@
           title = "chancellor batch";
           project = cfg.chancellorCheckout;
           enabled = lib.elem "chancellor" cfg.products;
-          schedule.quota = quota;
+          schedule.quota = quota // {cooldownMinutes = 120;};
           model.model = "claude-opus-5-5";
           prompt = ''
             Run one chancellor batch with the chancellor-batch skill, state dir
@@ -235,14 +235,14 @@
           '';
         };
         # Reviews what the batches pushed, so it spends the same spare quota
-        # as they do. It checks every 30 minutes rather than every 5: a quota
-        # task starts at every check that passes, and the overseer has nothing
-        # new to review more often than that.
+        # as they do. A quota task otherwise starts at every check that
+        # passes, and the overseer has nothing new to review more often than
+        # every few hours (it ran three times in its first two hours).
         scheduledTasks.runner-overseer = {
           title = "runner overseer";
           project = "/pool/dev/progress-engine";
           enabled = cfg.products != [];
-          schedule.quota = quota // {checkMinutes = 30;};
+          schedule.quota = quota // {cooldownMinutes = 6 * 60;};
           model.model = "claude-opus-5-5";
           workspace.worktree = {
             baseRef = "origin/main";
