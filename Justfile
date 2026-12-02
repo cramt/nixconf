@@ -17,69 +17,72 @@ cores := "2"
 # the machine you're on the CPU, and the uplink when luna is a target anyway.
 on := ""
 
-# Build the current config and activate it on every fleet host that answers on
-# the network right now. Powered-off hosts are reported and skipped, not fatal,
-# so this is safe to run whenever. `just deploy luna ganymede` narrows it.
+# Build the current config and activate it on every target that answers on
+# the network right now. Offline ones are reported and skipped, not fatal, so
+# this is safe to run whenever. `just deploy luna phobos` narrows it.
 #
-# The Cloudflare infra (infra/, via `nix run .#infra`) goes first, so DNS for a
-# new vhost exists before the host asks ACME for its cert. It's a target named
-# `infra`: a bare `just deploy` includes it, `just deploy luna` skips it,
-# `just deploy infra` runs it alone. tofu asks before applying any change.
+# Targets are `.#deployTargets`, one tagged entry each, contributed by the
+# module that owns the kind:
+#   infra   the Cloudflare/Tailscale infra (infra.nix). Goes first, so DNS for
+#           a new vhost exists before a host asks ACME for its cert. tofu asks
+#           before applying any change.
+#   nixos   every hosts/ dir, through deploy-rs (deploy.nix)
+#   phone   every phones/ dir, through nixup-rebuild (phones.nix). The phone
+#           fetches its closure itself.
 #
-# The local machine is just another node — it gets deployed over SSH like the
-# rest, so this works from whichever host you happen to be sitting at.
-deploy *hosts:
+# Every target is reached as root over ssh at its MagicDNS name, so this works
+# the same off the home network, and the local machine is just another node:
+# it runs from whichever host you happen to be sitting at.
+deploy *names:
     #!/usr/bin/env bash
     set -euo pipefail
     just _patched
 
-    # Node list comes straight out of the flake, so it tracks hosts/ with no
-    # second table to keep in sync. One line per node: name, address, ssh opts.
-    nodes=$(nix eval --raw .#deploy.nodes --apply \
-      'ns: builtins.concatStringsSep "\n" (builtins.attrValues (builtins.mapAttrs (n: v: builtins.concatStringsSep " " ([ n v.hostname ] ++ (v.sshOpts or [ ]))) ns))')
-    # `<host>-remote` nodes are the same machine through its WAN port forward
-    # (modules/flake/deploy.nix), for when you're off the home network. Only
-    # deployed when named, or luna would go out twice from the LAN.
-    defaults=$(cut -d' ' -f1 <<<"$nodes" | grep -v -- '-remote$' | tr '\n' ' ')
+    # One tab-separated line per target: name, kind, address.
+    table=$(nix eval --json .#deployTargets | jq -r '
+      to_entries[] | .key as $name | .value | to_entries[0]
+      | [$name, .key, (.value.address // "-")] | @tsv')
+    field() { awk -F'\t' -v n="$1" -v f="$2" '$1 == n { print $f }' <<<"$table"; }
 
-    want=""; infra=false
-    if [ -z "{{hosts}}" ]; then infra=true; fi
-    for w in {{hosts}}; do
-      if [ "$w" = infra ]; then infra=true; else want+="$w "; fi
-    done
-    for w in $want; do
-      grep -qE "^$w " <<<"$nodes" || { echo "unknown host: $w" >&2; exit 1; }
-    done
-
-    if $infra; then
-      nix run .#infra -- apply
-      # only `infra` named: an empty $want would otherwise mean every host
-      if [ -n "{{hosts}}" ] && [ -z "$want" ]; then exit 0; fi
+    want=()
+    if [ -z "{{names}}" ]; then
+      mapfile -t want < <(cut -f1 <<<"$table")
+    else
+      for n in {{names}}; do
+        [ -n "$(field "$n" 2)" ] || { echo "unknown target: $n ($(cut -f1 <<<"$table" | tr '\n' ' '))" >&2; exit 1; }
+        want+=("$n")
+      done
     fi
+    of_kind() { for n in "${want[@]}"; do [ "$(field "$n" 2)" = "$1" ] && echo "$n"; done; true; }
+    mapfile -t hosts < <(of_kind nixos)
+    mapfile -t phones < <(of_kind phone)
 
-    # infra already ran here (it executes on luna regardless), so the remote run
-    # gets an explicit host list: an empty one would mean "everything + infra".
+    if [ -n "$(of_kind infra)" ]; then
+      nix run .#infra -- apply
+    fi
+    rest=("${hosts[@]}" "${phones[@]}")
+    [ ${#rest[@]} -gt 0 ] || exit 0
+
+    # infra already ran here (it executes on luna regardless), so the remote
+    # run gets the rest by name: an empty list would mean "everything + infra".
     if [ -n "{{on}}" ] && [ "{{on}}" != "$(hostname)" ]; then
-      read -r _ addr opts < <(awk -v h="{{on}}" '$1 == h' <<<"$nodes") \
-        || { echo "unknown host for on=: {{on}}" >&2; exit 1; }
-      [ -n "$want" ] || want=$defaults
+      [ "$(field "{{on}}" 2)" = nixos ] || { echo "on= needs a host: {{on}}" >&2; exit 1; }
+      addr=$(field "{{on}}" 3)
       # Source tree (uncommitted edits included) plus every pin, so the remote
       # eval is this one exactly, no git checkout needed over there. Pins'
       # own inputs are left for the remote to fetch from their locks.
       # --no-check-sigs: fetched trees are unsigned. Root over ssh owns the
       # box anyway (see infra.nix).
       src=$(nix flake archive --json --dry-run . | jq -r .path)
-      NIX_SSHOPTS="$opts" nix copy --no-check-sigs --to "ssh-ng://root@$addr" "$src" $(just _pins)
+      nix copy --no-check-sigs --to "ssh-ng://root@$addr" "$src" $(just _pins)
       # -A: the remote deploy reaches the fleet as root with our keys, same as
       # from here. on= cleared so it can't bounce again. git because Lix shells
       # out to it for eval-time fetchGit (niri's cargo git deps), and root's
       # PATH on a server has none.
       tty=(); if [ -t 0 ] && [ -t 1 ]; then tty=(-t); fi
-      exec ssh -A "${tty[@]}" $opts "root@$addr" "cd $src && nix shell -f $(just _nixpkgs) just git --command \
-        just on= jobs={{jobs}} cores={{cores}} deploy $want"
+      exec ssh -A "${tty[@]}" "root@$addr" "cd $src && nix shell -f $(just _nixpkgs) just git --command \
+        just on= jobs={{jobs}} cores={{cores}} deploy ${rest[*]}"
     fi
-    [ -n "$want" ] || want=$defaults
-    wanted() { for w in $want; do [ "$w" = "$1" ] && return 0; done; return 1; }
 
     # Deploying the host you're on: activation restarts units, and whatever ran
     # this may die with one of them. A T3 Code agent's scope gets stopped by the
@@ -89,7 +92,9 @@ deploy *hosts:
     # journal. If the caller dies, the deploy carries on, and
     # `journalctl --user -u 'deploy-*'` still has the tail. Interrupting
     # systemd-run alone leaves the unit running, hence the INT trap for Ctrl-C.
-    if [ -z "${JUST_DEPLOY_DETACHED:-}" ] && { wanted "$(hostname)" || wanted "$(hostname)-remote"; }; then
+    self=false
+    for h in "${hosts[@]}"; do [ "$h" = "$(hostname)" ] && self=true; done
+    if [ -z "${JUST_DEPLOY_DETACHED:-}" ] && $self; then
       unit="deploy-$(date +%s)"
       since=$(date '+%Y-%m-%d %H:%M:%S')
       journalctl --user -f -o cat -u "$unit" --since "$since" & follow=$!
@@ -97,49 +102,60 @@ deploy *hosts:
       rc=0
       systemd-run --user --quiet --wait --collect --same-dir --unit="$unit" \
         -E PATH="$PATH" -E JUST_DEPLOY_DETACHED=1 ${SSH_AUTH_SOCK:+-E SSH_AUTH_SOCK} \
-        just on= jobs={{jobs}} cores={{cores}} deploy $want || rc=$?
+        just on= jobs={{jobs}} cores={{cores}} deploy "${rest[@]}" || rc=$?
       sleep 1; kill "$follow" 2>/dev/null || true
       exit "$rc"
     fi
 
     # Probe over SSH rather than ping: a host can answer ICMP while sshd is down
     # or absent, and that's the case deploy-rs would choke on. All in parallel —
-    # an offline host otherwise costs the full connect timeout, serially.
+    # an offline target otherwise costs the full connect timeout, serially.
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-    while read -r name addr opts; do
-      wanted "$name" || continue
-      ( ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=accept-new $opts \
-          "root@$addr" true >/dev/null 2>&1 && : > "$tmp/$name" ) &
-    done <<<"$nodes"
+    for n in "${rest[@]}"; do
+      ( ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=accept-new \
+          "root@$(field "$n" 3)" true >/dev/null 2>&1 && : > "$tmp/$n" ) &
+    done
     wait
-
-    targets=()
-    while read -r name addr _; do
-      wanted "$name" || continue
-      if [ -e "$tmp/$name" ]; then
-        echo "  $name ($addr): online"
-        targets+=( ".#$name" )
-      else
-        echo "  $name ($addr): offline, skipping"
-      fi
-    done <<<"$nodes"
-
-    if [ ${#targets[@]} -eq 0 ]; then
-      echo "no hosts reachable — nothing to deploy" >&2
+    online() {
+      for n in "$@"; do
+        if [ -e "$tmp/$n" ]; then echo "  $n ($(field "$n" 3)): online" >&2; echo "$n"
+        else echo "  $n ($(field "$n" 3)): offline, skipping" >&2; fi
+      done
+    }
+    mapfile -t hosts < <(online "${hosts[@]}")
+    mapfile -t phones < <(online "${phones[@]}")
+    if [ $(( ${#hosts[@]} + ${#phones[@]} )) -eq 0 ]; then
+      echo "nothing reachable — nothing to deploy" >&2
       exit 1
     fi
 
     jobs="{{jobs}}"
     [ -n "$jobs" ] || jobs=$(nproc | awk '{n = int($1 / 4); print (n < 1 ? 1 : n)}')
+    failed=()
 
-    # -f our pinned nixpkgs: the CLI matches the one the activation wrappers
-    # are built from, rather than the ambient registry.
-    # --skip-checks: deploy-rs's pre-deploy `nix flake check` evaluates every
-    # host (stylix's palette IFD builds included) just to schema-check the
-    # deploy attrset, which costs minutes on luna and which the deploy itself
-    # would fail on anyway. A manual `nix flake check` still runs it.
-    exec nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${targets[@]}" -- \
-      --fallback --max-jobs "$jobs" --cores {{cores}}
+    if [ ${#hosts[@]} -gt 0 ]; then
+      # -f our pinned nixpkgs: the CLI matches the one the activation wrappers
+      # are built from, rather than the ambient registry.
+      # --skip-checks: deploy-rs's pre-deploy `nix flake check` evaluates every
+      # host (stylix's palette IFD builds included) just to schema-check the
+      # deploy attrset, which costs minutes on luna and which the deploy itself
+      # would fail on anyway. A manual `nix flake check` still runs it.
+      nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
+        --fallback --max-jobs "$jobs" --cores {{cores}} || failed+=("hosts")
+    fi
+
+    # After the hosts, whatever happened to them: a phone doesn't depend on any.
+    # nixup-rebuild takes no build flags, so the cap goes in through NIX_CONFIG.
+    for p in "${phones[@]}"; do
+      echo ">> $p"
+      NIX_CONFIG=$'max-jobs = '"$jobs"$'\ncores = {{cores}}' \
+        nix run .#nixup-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" || failed+=("$p")
+    done
+
+    if [ ${#failed[@]} -gt 0 ]; then
+      echo "failed: ${failed[*]}" >&2
+      exit 1
+    fi
 
 # Put a host's config onto a machine booted from the installer USB
 # (`nix run .#flash-installer`), via nixos-anywhere. The closure is built (or
@@ -201,18 +217,6 @@ install host addr="installer" mode="mount":
       --flake ".#{{host}}" --target-host "root@{{addr}}" \
       --phases "$phases" --disko-mode "{{mode}}" "${extra[@]}"
     echo ">> done. reboot {{host}} off its own disk: ssh root@{{addr}} reboot"
-
-# Phones aren't in `just deploy`: they're off the LAN or asleep most of the
-# time, and nixup-rebuild talks adb (it lists the phones it sees and asks) or
-# ssh, not deploy-rs. Evaluation happens here; the phone fetches its store paths
-# from cache.nixos.org itself.
-#
-# e.g. `just phone phobos dry-activate`, or over the tailnet instead of adb:
-# `just phone phobos switch --target-host root@phobos` (MagicDNS)
-#
-# Apply phones/<name> with Nixup
-phone name action="switch" *args:
-    nix run .#nixup-rebuild -- {{action}} --flake .#{{name}} {{args}}
 
 clean_ruby:
     rm -rf ~/.local/share/gem/

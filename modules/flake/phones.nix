@@ -4,11 +4,14 @@
 # is a Nixup module, evaluated with every nixupModules.* entry, the way mkSystem
 # hands a host every nixosModules.* entry.
 #
-# Applied by `just phone <name>`: nixup-rebuild evaluates it here and pushes the
-# profile to the phone over adb or ssh. The phone itself fetches the store paths.
+# Applied by `just deploy` like the hosts, over ssh on the tailnet. Before a
+# phone is on the tailnet (freshly rooted), over adb instead:
+# `nix run .#nixup-rebuild -- switch --flake .#<name>`. Either way nixup-rebuild
+# evaluates here and pushes the profile; the phone fetches the store paths itself.
 { lib, inputs, config, ... }:
 let
   phonesDir = ../../phones;
+  site = import ../../myLib/site.nix;
   phoneNames = builtins.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir phonesDir)
   );
@@ -39,6 +42,12 @@ in
       (lib.filterAttrs (_: phone: phone._module.args.pkgs.stdenv.hostPlatform.system == system)
         config.flake.nixupConfigurations);
   };
+
+  # Over the tailnet: a phone is rarely on the LAN, and the router's DNS
+  # doesn't know it by name anyway.
+  config.deployTargets = lib.genAttrs phoneNames (name: {
+    phone.address = "${name}.${site.tailnet_domain}";
+  });
 
   config.flake = {
     nixupModules = config.nixupModules;

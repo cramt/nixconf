@@ -15,11 +15,11 @@ My personal NixOS configuration, managing a fleet of machines using [flake-parts
 ## Common Commands
 
 ```bash
-# Deploy the fleet: builds and activates on every host answering right now,
-# skipping the ones that are powered off. Runs from any host, and the machine
-# you run it on is just another target.
+# Deploy everything: the infra, then every host and phone answering on the
+# tailnet right now, skipping the ones that are off. Runs from any host, on or
+# off the home network, and the machine you run it on is just another target.
 just deploy
-just deploy luna ganymede   # ...or narrow it to named hosts
+just deploy luna phobos     # ...or narrow it to named targets (`nix eval .#deployTargets`)
 
 # Builds are capped at nproc/4 parallel jobs x 2 cores so the machine stays
 # usable mid-deploy. Lift the cap when nothing else needs the CPU:
@@ -66,7 +66,7 @@ green commit, so you never end up building something uncached. Then `just deploy
 |------|---------|
 | `modules/flake/lib.nix` | Instantiates `myLib` and exposes it as `_module.args.myLib` |
 | `modules/flake/hosts.nix` | Discovers hosts from `hosts/` and builds `nixosConfigurations` |
-| `modules/flake/deploy.nix` | Derives the deploy-rs node set from those hosts |
+| `modules/flake/deploy.nix` | Derives the deploy-rs node set from those hosts, and declares `deployTargets` (infra, hosts, phones), which `just deploy` dispatches on |
 | `modules/flake/packages.nix` | Per-system packages (e.g. `eros-img`) |
 | `modules/flake/hm-modules.nix` | Typed accumulators for the Home Manager module outputs |
 
@@ -96,10 +96,10 @@ no list to edit. Everything is derived from the folder name:
 | `networking.hostName` | `<name>` (`mkDefault`, so a host can override) |
 | user's Home Manager config | `hosts/<name>/home.nix`, if present |
 | SSH keys (user + root) | `myLib/keys.nix` |
-| deploy address | `<name>`, resolved over LAN DNS |
+| deploy address | `<name>.tailaf2719.ts.net` (MagicDNS on the fleet tailnet) |
 
 Add `hosts/<name>/host.nix` only to deviate — it takes `nixpkgs` (build from a vendor
-cache, as `eros` does), `address` (if DNS can't find the host) and `builder` (join
+cache, as `eros` does) and `builder` (join
 the distributed build pool; needs `ssh_host_ed25519_key.pub` next to it). See
 `hosts/eros/host.nix`.
 
@@ -110,8 +110,9 @@ NixOS, so they live in `phones/<name>/configuration.nix` instead of `hosts/`.
 `modules/flake/phones.nix` discovers them into `nixupConfigurations.<name>`, each with
 every `nixupModules.*` entry (`modules/phone/`: tailscale on the fleet tailnet, ssh with
 `myLib/keys.nix`, and 1Password secrets rendered on the phone by the same
-`op-secrets.sh` as hosts). `just phone <name>` applies one over adb or ssh; they aren't
-part of `just deploy`.
+`op-secrets.sh` as hosts). `just deploy` switches them over ssh on the tailnet like the
+hosts. A freshly rooted phone has no tailnet yet, so its first config goes over adb:
+`nix run .#nixup-rebuild -- switch --flake .#<name>`.
 
 ### Key Subsystems
 
