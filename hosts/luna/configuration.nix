@@ -75,6 +75,8 @@
     services = {
       # progress-engine's insight batches on spare Claude quota, as a T3 Code task.
       insight-driver.enable = true;
+      # Merges upstream T3 Code into the fork whenever upstream moves.
+      t3code-fork-sync.enable = true;
       # T3 Code server: offload coding-agent work to luna from the mars/saturn
       # desktop app. Runs as cramt so agents get git/ssh + the agent CLIs
       # (dev bundle). Alex's tailnet machines are signed in by tailnet
