@@ -8,7 +8,6 @@
 # https://github.com/by-architect/Nixup/blob/main/templates/default/configuration.nix
 { lib, pkgs, inputs, ... }:
 let
-  t3code = inputs.my-nixpkgs.packages.x86_64-linux.t3code-fork-android;
   # Magisk modules for passing Play Integrity (Google Wallet, MobilePay/Vipps,
   # bank apps) on a rooted phone. Plain release zips, pinned by hash and fetched
   # like any store path (CI prebuilds the phone-phobos closure into hestia).
@@ -94,7 +93,7 @@ in
   # android.packages.playstore = [ ];
 
   # Straight from GitHub releases, newest one each build. T3 Code isn't here:
-  # the fork's build below installs under its package name instead.
+  # the fork's build (myNixup.t3code) installs under its package name instead.
   android.packages.obtainium = [ ];
 
   # YouTube and Reddit with Morphe's patches, from j-hc's CI by way of my-nixpkgs
@@ -119,13 +118,10 @@ in
     #   am start --user 0 -a android.intent.action.VIEW -p com.reddit.frontpage -d '<link>'
     "com.reddit.frontpage" = reddit.apk;
     ${pkgs.microg-re.packageName} = pkgs.microg-re;
-    # T3 Code as the fork builds it (cramt/t3code, with car mode for Android
-    # Auto), under the official app's package name. Debug-signed, so the
-    # official app had to be uninstalled first. Built from source: its Android
-    # SDK and NDK only run on x86_64, so it comes from the x86_64 package set;
-    # the APK itself is arm64, and the phone downloads it from cachix.
-    ${t3code.packageName} = t3code;
   };
+
+  # The fork's build, signed in to every fleet server (modules/phone/t3code.nix).
+  myNixup.t3code.enable = true;
 
   # Gboard buzzes on every key whatever the system's keyboardVibration says, and
   # Nixup has no option for an app's own preferences. Gboard keeps them in
