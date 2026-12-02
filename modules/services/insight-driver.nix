@@ -234,6 +234,26 @@
             ${cfg.chancellorStateDir}.
           '';
         };
+        # Reviews what the batches pushed, so it spends the same spare quota
+        # as they do. It checks every 30 minutes rather than every 5: a quota
+        # task starts at every check that passes, and the overseer has nothing
+        # new to review more often than that.
+        scheduledTasks.runner-overseer = {
+          title = "runner overseer";
+          project = "/pool/dev/progress-engine";
+          enabled = cfg.products != [];
+          schedule.quota = quota // {checkMinutes = 30;};
+          model.model = "claude-opus-5-5";
+          workspace.worktree = {
+            baseRef = "origin/main";
+            startFromOrigin = true;
+          };
+          prompt = ''
+            Check in on the runner, following the runner-overseer skill. Read
+            the latest entries of ${cfg.stateDir}/overseer.md first; if it
+            lists a review backlog, work it before anything else.
+          '';
+        };
       };
 
       systemd.user.services.insight-driver-clone = {
