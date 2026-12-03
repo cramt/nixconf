@@ -81,7 +81,8 @@ jobs:
 
       # A leg whose runner is another system's (ci.nix's `emulate`, today
       # phone-*: aarch64 plus androidenv's x86_64-only SDK) builds that system
-      # under qemu. Ubuntu's qemu-user-static registers binfmt with the F flag,
+      # under qemu. Ubuntu's qemu-user-binfmt (26.04 dropped qemu-user-static;
+      # qemu-user is static itself now) registers binfmt with the F flag,
       # so the interpreter is opened here and works inside the Nix sandbox
       # (and survives nothing-but-nix deleting the package next step).
       - &qemu
@@ -89,7 +90,7 @@ jobs:
         if: ${{ matrix.emulate }}
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq qemu-user-static
+          sudo apt-get install -yq qemu-user-binfmt
           grep -x 'flags: .*F.*' /proc/sys/fs/binfmt_misc/qemu-aarch64
 
       - &reclaim-disk
