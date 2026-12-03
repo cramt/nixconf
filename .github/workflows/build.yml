@@ -79,6 +79,20 @@ jobs:
       - &checkout
         uses: actions/checkout@v4
 
+      # A leg whose runner is another system's (ci.nix's `emulate`, today
+      # phone-*: aarch64 plus androidenv's x86_64-only SDK) builds that system
+      # under qemu. Ubuntu's qemu-user-binfmt (26.04 dropped qemu-user-static;
+      # qemu-user is static itself now) registers binfmt with the F flag,
+      # so the interpreter is opened here and works inside the Nix sandbox
+      # (and survives nothing-but-nix deleting the package next step).
+      - &qemu
+        name: Register qemu binfmt for ${{ matrix.emulate }}
+        if: ${{ matrix.emulate }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-user-binfmt
+          grep -x 'flags: .*F.*' /proc/sys/fs/binfmt_misc/qemu-aarch64
+
       - &reclaim-disk
         uses: wimpysworld/nothing-but-nix@main
         # Build scratch lives on the /nix pool (build-dir below), so nothing
@@ -99,11 +113,16 @@ jobs:
           # setting to us. fallback: a substituter that dies mid-download
           # (cache.numtide.com's HTTP 416s on resume took out ganymede on
           # 2026-11-03) builds that path instead of failing the whole leg.
+          # extra-extra-platforms appends to Nix's default extra-platforms
+          # (i686-linux on x86_64) rather than replacing it: androidenv's
+          # build-tools need i686 ncurses5, which a plain extra-platforms
+          # = aarch64-linux made unbuildable (platform mismatch).
           extra-conf: |
             accept-flake-config = true
             access-tokens = github.com=${{ github.token }}
             build-dir = /nix/build
             fallback = true
+            ${{ matrix.emulate && format('extra-extra-platforms = {0}', matrix.emulate) || '' }}
 
       - &hestia-bin
         id: hestia-bin
@@ -224,6 +243,7 @@ jobs:
     timeout-minutes: 350
     steps:
       - *checkout
+      - *qemu
       - *reclaim-disk
       - *install-nix
       - *hestia-bin

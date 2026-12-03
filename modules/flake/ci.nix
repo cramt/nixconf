@@ -7,6 +7,9 @@
 #   after_hosts  packages that wrap a host's closure (SD images, flashers), so
 #                they substitute it instead of compiling it a second time
 #
+# A package leg's `emulate` is the system qemu runs for it, when its runner is
+# another system's (null otherwise).
+#
 # A package picks its stage and runner through meta.ci (see the afterHosts /
 # noCi / ci helpers in packages.nix); a host picks its runner with ciRunner in
 # host.nix. Both default from the build system via myLib/ci-runners.nix.
@@ -42,13 +45,22 @@ let
         available = builtins.tryEval (drv.meta.available or true);
         ci = checkPackageCi name (drv.meta.ci or { });
       in
-      lib.optional (available.success && available.value) {
+      lib.optional (available.success && available.value) (rec {
         package = name;
         inherit system;
         inherit (ci) stage;
         runner = if ci.runner != null then ci.runner else runnerFor system;
-      }) packages))
+        emulate = emulateFor name system runner;
+      })) packages))
     (lib.filterAttrs (system: _: runners ? ${system}) inputs.self.packages));
+
+  # A leg on a runner of another system builds that system under qemu
+  # (build.yml registers binfmt and sets extra-platforms for it). Only aarch64
+  # on the x86 runner is wired up there.
+  emulateFor = name: system: runner:
+    if runner == runnerFor system then null
+    else if system == "aarch64-linux" && runner == runners.x86_64-linux then system
+    else throw "packages.${name}: ${system} can't build on ${runner}; build.yml only emulates aarch64-linux on ${runners.x86_64-linux}";
 
   inStage = stage: {
     include = map (leg: removeAttrs leg [ "stage" ])

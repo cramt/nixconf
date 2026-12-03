@@ -12,6 +12,7 @@
 let
   phonesDir = ../../phones;
   site = import ../../myLib/site.nix;
+  runners = import ../../myLib/ci-runners.nix;
   phoneNames = builtins.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir phonesDir)
   );
@@ -34,11 +35,16 @@ in
     # as a whole. Writing it to the store does: the store paths in the JSON are
     # its references, so its closure is exactly what the phone fetches, and
     # CI's build of `phone-<name>` puts all of it in the hestia cache.
+    #
+    # On the x86 runner, with aarch64 under qemu (ci.nix's `emulate`): the
+    # closure mixes both, since androidenv's SDK (t3code-fork-android) only
+    # builds on x86_64-linux and the ARM runner can't build it at all.
     packages = lib.mapAttrs' (name: phone:
       let pkgs = phone._module.args.pkgs;
       in lib.nameValuePair "phone-${name}"
-        (pkgs.writeText "nixup-${name}-profile.json"
-          (builtins.toJSON phone.config.system.build.toplevel)))
+        (lib.addMetaAttrs { ci.runner = runners.x86_64-linux; }
+          (pkgs.writeText "nixup-${name}-profile.json"
+            (builtins.toJSON phone.config.system.build.toplevel))))
       (lib.filterAttrs (_: phone: phone._module.args.pkgs.stdenv.hostPlatform.system == system)
         config.flake.nixupConfigurations);
   };
