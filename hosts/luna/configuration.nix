@@ -75,6 +75,8 @@
     services = {
       # progress-engine's insight batches on spare Claude quota, as a T3 Code task.
       insight-driver.enable = true;
+      # Merges upstream T3 Code into the fork whenever upstream moves.
+      t3code-fork-sync.enable = true;
       # T3 Code server: offload coding-agent work to luna from the mars/saturn
       # desktop app. Runs as cramt so agents get git/ssh + the agent CLIs
       # (dev bundle). Alex's tailnet machines are signed in by tailnet
@@ -175,111 +177,6 @@
     # (about 2s per 11s of speech, against 9s on the CPU). Pinned from the
     # store so a fresh ~/.t3 doesn't sit on a 700 MB download first.
     speech.model = "handy-computer/parakeet-unified-en-0.6b-gguf";
-    # Daily look at upstream's voice work against Alex's relay-call design
-    # (discussion 22091), DMing only when something moved. Drop it once
-    # thread calls ship for non-Codex providers.
-    scheduledTasks.voice-watch = {
-      title = "t3code voice watch";
-      project = "/pool/dev/nixconf";
-      schedule.daily.timeOfDay = "09:00";
-      model.model = "claude-sonnet-5-5";
-      prompt = ''
-        Watch pingdotgg/t3code for progress toward Alex's voice-call design
-        (https://github.com/pingdotgg/t3code/discussions/22091#discussioncomment-19395387):
-        a relay-style call on any thread, with VAD, send or steer, the reply read
-        back aloud, working with the screen locked, provider-agnostic, and STT/TTS
-        on-device or OpenAI-compatible. This is read-only research: change nothing
-        in this repo, and post nothing on GitHub.
-
-        1. Read ~/.local/state/t3code-voice-watch/state.md, the last state seen.
-        2. Collect the current state with gh:
-           - PR 29394 (Codex voice conversations): state, draft, head sha,
-             updatedAt, new commits and review comments since the recorded sha.
-           - Open and recently merged PRs about voice, dictation, speech,
-             transcription, TTS or realtime (gh search prs -R pingdotgg/t3code).
-           - Discussion 22091: comment count and any new comments
-             (gh api graphql).
-           - On main: the kinds in VoiceTranscriptionDestination
-             (packages/contracts/src/settings.ts), and whether a voice/call
-             session contract exists and what kinds it takes.
-        3. Compare with state.md. Substantive changes: a PR opened, merged or
-           closed; new commits or reviews on a tracked PR; a new
-           transcription or TTS backend; a call or session contract that
-           gains a non-Codex or relay kind; new comments on 22091. A bumped
-           updatedAt with nothing behind it doesn't count.
-        4. On substantive change, send a single DM with `dm-me "<message>"`:
-           a few short lines in plain language on what changed and how close
-           it brings the design, with PR links. Stay quiet otherwise.
-        5. Always rewrite state.md with what you saw today, keeping its format.
-      '';
-    };
-    # Daily look at the unofficial GTA VI PC ports (Xbox2Windows and friends),
-    # DMing only when something moved. Drop it once one of them is playable,
-    # gets taken down for good, or Rockstar ships the PC version.
-    scheduledTasks.leonida-watch = {
-      title = "GTA VI port watch";
-      project = "/pool/dev/nixconf";
-      schedule.daily.timeOfDay = "09:00";
-      model.model = "claude-sonnet-5-5";
-      prompt = ''
-        Watch the unofficial GTA VI PC ports for progress toward the game being
-        playable on PC. Tracked: R0Y00/Xbox2Windows (static recomp to C++,
-        shaders to DXIL; startup progress in its issue #870),
-        xcl-dev/xcl (formerly ivall/xcl; general Xbox Series compatibility layer; its README lists
-        GTA VI unnamed as "a newer retail game"), LooperSalty/AnyXboxX (GDK
-        HLE emulator), ThatRecompDev/five-star-recomp, brcly/TuxBox (Linux-first,
-        stock Proton), VIctory (GTA VI only; find where it lives), and Leonida (ItsNotRexed/Leonida, deleted by
-        its owner 2026-11-23; watch for a revival under ProjectLeonida or
-        elsewhere, and its surviving forks such as ASTROWwwW/Leonida). All
-        target the Xbox Series 1.0.2.1 build whose executable
-        (game_scarlett_master.exe) Cyberleek released on 2026-11-23. Add any
-        new project that reaches a first frame. This is read-only research:
-        change nothing in this repo, download no game files, build or run
-        nothing from these repos, and post nothing on GitHub.
-
-        1. Read ~/.local/state/leonida-watch/state.md, the last state seen.
-        2. Collect the current state:
-           - With gh, for each repo: whether it still exists (a 451 or
-             "unavailable" page is a DMCA takedown; a 404 is either the owner
-             deleting or moving it, or GitHub removing the whole account for
-             a ToS violation, as happened to Belobug's VIctory fork on 11-27,
-             so check the owner account and the trackers before calling it),
-             head sha, stars, forks, open issues, and its README status
-             section.
-           - The furthest point each one gets the real game to (pipeline
-             creation, first frame, menus, loading, in-game, playable), from
-             their own issues and READMEs, preferring evidence such as
-             screenshots and logs over claims.
-           - Linux, which Alex cares most about: how far the game gets under
-             Wine/Proton + vkd3d-proton (TuxBox, XCL upstream and its Linux
-             forks such as gustavsi/xcl), on which GPUs, and whether the
-             needed vkd3d-proton fixes are upstream or a release yet.
-           - Takedowns: new notices in github/dmca naming any of them,
-             GitHub ToS account removals (these leave no notice), and any new
-             mirror (Codeberg, Gitea, GitLab) if one went down. The VIctory
-             Discord team (Marvis, DexNom, Zettrox, Avatarmanz and others)
-             said on 11-27 they are moving their repos to a new host with
-             access limited to trusted developers; note whether that host is
-             public and whether Marvisak/VIctory or DexNom/VIctory leave
-             GitHub.
-           - The web, including https://vuyp.github.io/gta6-pc-race/: news
-             on the ports, on whether the executable has been verified as
-             genuine or found tampered, on Take-Two or Rockstar legal action,
-             on a PS5 GTA VI dump, and on an official PC release date.
-        3. Compare with state.md. Substantive changes: any project gets the
-           game further than before (menus, loading, in-game, playable), on
-           Windows or on Linux; a
-           README status row changes state; a repo disappears, gets a DMCA
-           notice, moves or comes back; the executable is shown
-           genuine or tampered; Rockstar announces or dates a PC version; a
-           PS5 dump goes public. New commits, star counts or updatedAt bumps
-           with nothing behind them don't count.
-        4. On substantive change, send a single DM with `dm-me "<message>"`:
-           a few short lines in plain language on what changed and how close
-           it brings a playable PC build, with links. Stay quiet otherwise.
-        5. Always rewrite state.md with what you saw today, keeping its format.
-      '';
-    };
     # M365 Copilot's GPT and Claude models, through Claude Code against
     # the cli-proxy-api pool, which routes the m365/ prefix to the proxy.
     # [1m] is the proxy's real window (its /v1/models says 1M); Claude

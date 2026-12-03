@@ -150,6 +150,10 @@
           inherit (cfg) user;
           inherit port;
           openFirewall = true;
+          # Google's agent, as `agy` from nixpkgs (the module pins binaryPath,
+          # so t3code never downloads its own copy). Sign-in is per server,
+          # from the provider settings.
+          providers.antigravity = true;
           preStart = lib.optional cfg.onDiskSshKey.enable (lib.getExe prepareSshKey);
           # Threads that were mid-turn when the server stopped (deploy, crash,
           # reboot) resume with a "continue where you left off" prompt.

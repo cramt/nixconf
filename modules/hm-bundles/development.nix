@@ -68,6 +68,9 @@
           devenv
           geminicommit
           inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code
+          # Google's agent, signed in on its own: not routed through
+          # cliproxyapi's antigravity accounts. Same build T3 Code runs.
+          antigravity-cli
           spade
           # Spade's build tool. The zed-spade extension runs the language
           # server as `swim lsp`, so it has to be on PATH, not just spadec.
