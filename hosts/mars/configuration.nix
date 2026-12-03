@@ -23,11 +23,12 @@
   # zen bought nothing we ever measured. _latest rather than the LTS default so
   # the fleet stays on one kernel line (ganymede needs >= 7.3 for its hid driver).
   boot.kernelPackages = pkgs.linuxPackages_latest;
-  # services.scx was removed upstream; its default scheduler was scx_rustland,
-  # so keep running that one.
+  # scx_rustland, the old services.scx default, went to scx's experimental
+  # tree (sched-ext/scx 49e40c3538) and out of nixpkgs' scx-loader; bpfland is
+  # its author's production BPF take on the same interactive-first policy.
   services.scx-loader = {
     enable = true;
-    config.default_sched = "scx_rustland";
+    config.default_sched = "scx_bpfland";
   };
   boot.extraModprobeConfig = ''
     options usbhid mousepoll=2
