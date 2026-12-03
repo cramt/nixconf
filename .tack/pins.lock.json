@@ -192,9 +192,9 @@
     "type": "github",
     "owner": "schembriaiden",
     "repo": "helium-browser-nix-flake",
-    "rev": "449c7ce94f72f551faa9ed7f6ccb350a8f4d1487",
-    "narHash": "sha256-8OFGhv2FutUkm6BW6wRx2fhWtjWC+lJg+8kcTXGXJwk=",
-    "lastModified": 1795765376,
+    "rev": "4c3bc1540f3b8974194d95809b235af6ff540bfd",
+    "narHash": "sha256-cdBdte2louIvdYwL0VC+vDIcvOmC3GqbhcRYLMZcras=",
+    "lastModified": 1796289682,
     "public": true
   },
   "hestia": {
@@ -264,12 +264,12 @@
     "type": "github",
     "owner": "mattpocock",
     "repo": "skills",
-    "rev": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
-    "narHash": "sha256-iN7Ynrt9tr+unpt0f1/hgc09jt/Ob0TnVFA+NRUkIKY=",
-    "lastModified": 1796078521,
+    "rev": "12634f63ac25e60a32869116a6e3c06032cf1e17",
+    "narHash": "sha256-AmSVBfUxTns5aZ5ZnlJcKlmaGFU3GhNCLSutzwdy2Ag=",
+    "lastModified": 1796296914,
     "archive": {
-      "hash": "sha256-403hHHcl67LhDAStv0+v045j9xcV0jq0270gjj5OaTw=",
-      "outHash": "sha256-P7FVyUmeqYhovw80CawdmyJ1QMVVjrqLWIvHHuYlVhk="
+      "hash": "sha256-pLIzzQgkmjXJPjH1NKR4zbqGoyCrcMVrAARb5myPsmc=",
+      "outHash": "sha256-c2QqlldzoLq4DFykLUuqzmO/aGzxs+FFuHKLZ/0Zg7w="
     },
     "public": true
   },
@@ -385,9 +385,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "NUR",
-    "rev": "ed2c5138b19f0df5408ecd71eb6df78d2dc7df91",
-    "narHash": "sha256-Ek3TwgUvwXYW5lg7KY2o0oy26b7fAAND5Brxqy2X4qM=",
-    "lastModified": 1796283613,
+    "rev": "9bbf65d32cf94066122255055172417d0cee92f8",
+    "narHash": "sha256-eZquNuJE4jvaUxFqrFri4QF2Mm/cvs2Z4QZGmG0RUdA=",
+    "lastModified": 1796296962,
     "public": true
   },
   "nvf": {
@@ -412,9 +412,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "progress-engine",
-    "rev": "ebd6cf8e29783ce6103195b35e13e75becb50d73",
-    "narHash": "sha256-uDe6Hg4GdGbrZUnv6Ws/ShrXLb439dGmD8ZlLzA5EJ4=",
-    "lastModified": 1796247411,
+    "rev": "1aca159d92ce306e12688be62a883d4ad44f8d5c",
+    "narHash": "sha256-gc0oADBWdbGW0HwcYVFXjmLHFVh0RprSu5HQ541aM7U=",
+    "lastModified": 1796297064,
     "public": true
   },
   "quadlet-nix": {
