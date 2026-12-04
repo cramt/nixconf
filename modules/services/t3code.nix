@@ -115,6 +115,56 @@
         `fork`. Which device dictates or hears replies, and with which voice,
         stays a per-device choice in Settings → Voice
       '';
+      voiceDefaults = {
+        enable = lib.mkEnableOption ''
+          declaring this server as every device's voice: a client that hasn't
+          chosen a dictation destination dictates through it with Gemini, and
+          spoken replies and calls through it use `voice` (cramt/t3code FORK.md,
+          "Declared defaults"). Needs `gemini`
+        '';
+        voice = lib.mkOption {
+          # Gemini's prebuilt voices, as its speech-generation docs list them.
+          type = lib.types.enum [
+            "Zephyr"
+            "Puck"
+            "Charon"
+            "Kore"
+            "Fenrir"
+            "Leda"
+            "Orus"
+            "Aoede"
+            "Callirrhoe"
+            "Autonoe"
+            "Enceladus"
+            "Iapetus"
+            "Umbriel"
+            "Algieba"
+            "Despina"
+            "Erinome"
+            "Algenib"
+            "Rasalgethi"
+            "Laomedeia"
+            "Achernar"
+            "Alnilam"
+            "Schedar"
+            "Gacrux"
+            "Pulcherrima"
+            "Achird"
+            "Zubenelgenubi"
+            "Vindemiatrix"
+            "Sadachbia"
+            "Sadaltager"
+            "Sulafat"
+          ];
+          default = "Kore";
+          description = "Gemini prebuilt voice for spoken replies and calls.";
+        };
+        model = lib.mkOption {
+          type = lib.types.enum ["gemini-3.8-flash-tts" "gemini-3.8-flash-lite-tts"];
+          default = "gemini-3.8-flash-tts";
+          description = "Gemini TTS model; Flash Lite answers faster.";
+        };
+      };
       fork = lib.mkEnableOption ''
         Alex's T3 Code fork (cramt/t3code, my-nixpkgs' t3code-fork) for this
         host's server and desktop app instead of upstream's nightly. The fork
@@ -148,6 +198,10 @@
       (lib.mkIf cfg.enable {
         assertions = [
           {
+            assertion = cfg.voiceDefaults.enable -> cfg.gemini;
+            message = "myNixOS.services.t3code.voiceDefaults declares Gemini, so it needs the key: set myNixOS.services.t3code.gemini.";
+          }
+          {
             assertion = cfg.gemini -> cfg.fork;
             message = "myNixOS.services.t3code.gemini needs fork: upstream's server has no Gemini voice provider and would drop the key.";
           }
@@ -171,6 +225,15 @@
           # reboot) resume with a "continue where you left off" prompt.
           settings = lib.mkMerge [
             {continueThreadsAfterServerUpdate = true;}
+            (lib.mkIf cfg.voiceDefaults.enable {
+              voice = {
+                transcription = "gemini";
+                replies = {
+                  provider = "gemini";
+                  inherit (cfg.voiceDefaults) model voice;
+                };
+              };
+            })
             (lib.mkIf (cfg.usageHub != null) {
               usageLimitSources.cliproxy = {
                 kind = "cliproxy";
