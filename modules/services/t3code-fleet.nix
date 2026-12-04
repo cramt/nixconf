@@ -39,6 +39,8 @@
       (lib.mkIf cfg.enable {
         # Tailnet trust and the links are the fork's (cramt/t3code FORK.md).
         myNixOS.services.t3code.fork = true;
+        # Any server can be the one a device dictates or hears replies through.
+        myNixOS.services.t3code.gemini = true;
         # What fleet.url points peers at. The vhost only answers the tailnet;
         # the proxy hands each request over with the client's tailnet address.
         myNixOS.tailnet-https.ports."443" = "";

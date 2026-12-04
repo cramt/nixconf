@@ -43,6 +43,7 @@
     # the units that only make sense with it up: declare would otherwise run
     # against a server that isn't there and retry forever.
     secretGated = ["t3code" "t3code-declare"];
+    geminiKey = config.myNixOS.secrets.googleAiStudioApiKey.path;
     prepareSshKey = pkgs.writeShellApplication {
       name = "t3code-prepare-ssh-key";
       runtimeInputs = [pkgs.coreutils];
@@ -107,12 +108,19 @@
         letting agents `just deploy` this host: ssh to its own name offers the
         on-disk key, which root already accepts (it's one of myLib/keys.nix's)
       '';
+      gemini = lib.mkEnableOption ''
+        Gemini voice on this server: dictation (gemini-3.5-transcribe) and
+        spoken replies (Gemini TTS) with the Google AI Studio key
+        (myNixOS.googleAiStudio). Both are fork features, so this needs
+        `fork`. Which device dictates or hears replies, and with which voice,
+        stays a per-device choice in Settings → Voice
+      '';
       fork = lib.mkEnableOption ''
         Alex's T3 Code fork (cramt/t3code, my-nixpkgs' t3code-fork) for this
         host's server and desktop app instead of upstream's nightly. The fork
-        adds multiplayer sender names and Android Auto car mode (FORK.md
-        there). Sender names only reach the agent when the server runs the
-        fork; upstream's server drops the unknown field
+        adds multiplayer sender names, Android Auto car mode and Gemini
+        voice (FORK.md there). Sender names only reach the agent when the
+        server runs the fork; upstream's server drops the unknown field
       '';
     };
 
@@ -139,6 +147,10 @@
 
       (lib.mkIf cfg.enable {
         assertions = [
+          {
+            assertion = cfg.gemini -> cfg.fork;
+            message = "myNixOS.services.t3code.gemini needs fork: upstream's server has no Gemini voice provider and would drop the key.";
+          }
           {
             assertion = cfg.selfDeploy.enable -> cfg.onDiskSshKey.enable;
             message = "myNixOS.services.t3code.selfDeploy needs onDiskSshKey: that's the key it logs in to root with.";
@@ -167,9 +179,14 @@
               };
             })
           ];
-          secretSettings = lib.mkIf (cfg.usageHub != null) {
-            "usageLimitSources.cliproxy.managementKey" = cfg.usageHub.managementKeyFile;
-          };
+          secretSettings = lib.mkMerge [
+            (lib.mkIf (cfg.usageHub != null) {
+              "usageLimitSources.cliproxy.managementKey" = cfg.usageHub.managementKeyFile;
+            })
+            # The same per-environment slot the Settings → Voice key dialog
+            # writes, so dictation and spoken replies both find it.
+            (lib.mkIf cfg.gemini {"cloudSpeechCredentials.gemini" = geminiKey;})
+          ];
           # Metrics only: there's no trace or log backend in the fleet. Without
           # a pinned service.instance.id upstream mints a random UUID per
           # process, so every restart would start a fresh set of series.
@@ -196,7 +213,9 @@
         # userServices only gates the start; after rotating the key, restart
         # the user service by hand:
         #   systemctl --user -M cramt@ restart t3code
+        myNixOS.googleAiStudio.enable = lib.mkIf cfg.gemini true;
         myNixOS.secrets = {
+          googleAiStudioApiKey = lib.mkIf cfg.gemini {userServices = secretGated;};
           # The 1Password item is still named after paseo, which first needed
           # the key on disk; it holds the Personal key (the one in myLib/keys.nix).
           personalSshKey = lib.mkIf cfg.onDiskSshKey.enable {

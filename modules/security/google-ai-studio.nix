@@ -1,6 +1,7 @@
 # Google AI Studio (Gemini API) key, op://Homelab/GoogleAIStudio/apiKey.
-# Nothing reads it yet, so no host turns this on: an unused secret is just
-# exposure. Whatever ends up calling Gemini enables it and reads
+# Only hosts that call Gemini turn this on (an unused secret is just exposure):
+# today that's every T3 Code server, through myNixOS.services.t3code.gemini,
+# for dictation and spoken replies. Readers use
 # `config.myNixOS.secrets.googleAiStudioApiKey.path`.
 {...}: {
   flake.nixosModules."security.google-ai-studio" = {
