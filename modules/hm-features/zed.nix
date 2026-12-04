@@ -1,6 +1,5 @@
 { ... }: {
   hmModules.features.zed = { config, lib, pkgs, ... }: let
-    rubyGems = (import ../../gems/default.nix) { inherit pkgs; };
     # JETLS formats by shelling out to runic, which nixpkgs doesn't package.
     # It runs formatters with its own JULIA_LOAD_PATH/JULIA_DEPOT_PATH, and a
     # devshell may set JULIA_PROJECT; the withPackages wrapper defers to all of
@@ -36,7 +35,7 @@
 
       programs.zed-editor = {
         enable = true;
-        extensions = ["toml" "ruby" "rust" "nix" "terraform" "go" "java" "scala" "zig" "cpp" "make" "just" "sql" "dockerfile" "html" "css" "json-schema" "catppuccin" "styx" "julia" "vhdl" "markdown-oxide"];
+        extensions = ["toml" "rust" "nix" "terraform" "go" "java" "scala" "zig" "cpp" "make" "just" "sql" "dockerfile" "html" "css" "json-schema" "catppuccin" "styx" "julia" "vhdl" "markdown-oxide"];
         mutableUserSettings = false;
         mutableUserKeymaps = false;
         mutableUserTasks = false;
@@ -76,7 +75,6 @@
           };
           languages = {
             Nix.language_servers = ["nil"];
-            Ruby.language_servers = ["ruby-lsp" "rubocop"];
             # Zed's defaults turn format-on-save off for Markdown; Prettier is already wired up
             Markdown.format_on_save = "on";
             # vhdl_ls has no documentFormattingProvider; vhdl_lang ships alongside it
@@ -95,8 +93,6 @@
               };
               binary.path = lib.getExe pkgs.nil;
             };
-            ruby-lsp.binary.path = lib.getExe rubyGems.ruby-lsp;
-            rubocop.binary.path = lib.getExe rubyGems.rubocop;
             # wikilinks, backlinks and rename across a folder of notes, so Zed works as an Obsidian-style notes editor
             markdown-oxide.binary.path = lib.getExe pkgs.markdown-oxide;
           };

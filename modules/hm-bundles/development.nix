@@ -18,7 +18,6 @@
         claude-code.enable = true;
         java.enable = true;
         scala.enable = true;
-        ruby.enable = true;
       };
       home.packages = with pkgs;
         [

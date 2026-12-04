@@ -218,9 +218,6 @@ install host addr="installer" mode="mount":
       --phases "$phases" --disko-mode "{{mode}}" "${extra[@]}"
     echo ">> done. reboot {{host}} off its own disk: ssh root@{{addr}} reboot"
 
-clean_ruby:
-    rm -rf ~/.local/share/gem/
-
 # The pinned nixpkgs' store path, for `nix run -f` (the flake has no inputs
 # for --inputs-from to read).
 _nixpkgs:
@@ -239,9 +236,6 @@ _pins:
 # lifts GitHub's 60 req/h anonymous cap.
 update_pins *pins:
     GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" nix run .#tack -- update {{pins}}
-
-update_gems:
-    (cd gems && bundle lock --update)
 
 # Merge the newest commit on `update` that CI built green into main and push.
 # update.yml keeps that branch bumped and caught up with main every 6h, and a
@@ -282,7 +276,7 @@ update:
     git merge --no-edit "$green"
     git push origin main
 
-# Bump every pinned source (tack pins, gems, packages) in place. This is
+# Bump every pinned source (tack pins, packages) in place. This is
 # what update.yml runs; locally it means building whatever isn't cached yet, so
 # `just update` is the normal path.
 #
@@ -300,7 +294,6 @@ hard_update:
       echo ">> no GitHub token (gh not authed?), running anonymous, expect rate limits" >&2
     fi
     just update_pins
-    just update_gems
 
 # Run OpenTofu against the Cloudflare infra (`just tf plan`); `just deploy` applies it
 tf *args:

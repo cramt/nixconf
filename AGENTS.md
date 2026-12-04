@@ -21,9 +21,8 @@ just update           # Merge the newest CI-green commit of the `update` branch 
                       # update.yml runs `just hard_update` every 6h on that branch (main merged in
                       # first) and prebuilds it into the hestia cache, so this never means building uncached.
                       # Warns when the branch tip is red or still building.
-just hard_update      # Bump tack pins and gems in place (builds whatever isn't cached)
+just hard_update      # Bump tack pins in place (builds whatever isn't cached)
 just update_pins [pin...]  # Update .tack pins only (all, or the named ones)
-just update_gems      # Update Ruby gem lockfile
 
 # Infrastructure (uses 1Password for secrets)
 just tf <args>        # Run OpenTofu on the Cloudflare infra (just tf plan); `just deploy` applies it
@@ -108,7 +107,6 @@ what makes `just deploy` able to reach a host at all).
 - **T3 Code fleet**: `myLib/t3code-fleet.nix` lists every host running a T3 Code server (luna, saturn, ganymede, mars). Each one links to all the others, and the fleet's `trustedClients` (never luna) use every server without pairing, both through my-nixpkgs' `services.t3code.tailnet` (the fork's tailnet trust: tailscaled says who a connection is, no shared secret). Off the tailnet, clients pair the upstream way, with a pairing link from Settings on a trusted machine. The phone's Tailscale app node is trusted by `tag:t3-client` (`infra/tailscale.nix`), since it re-registers under a new name on every enrollment. Peers link over the tailnet at `https://<host>.tailaf2719.ts.net` (Tailscale's certs via `myNixOS.tailnet-https`, which caddy fetches from tailscaled; tailnet source IPs only). Browsers off the tailnet still go through luna's caddy as `t3-<host>.<domain>`, and `<port>.t3-<host>.<domain>` reaches that host's localhost previews through its passkey-gated gateway on 38774 (`modules/services/t3code-fleet.nix`). A new server host goes in that list, or the build fails.
 - **Build pool**: hosts whose `host.nix` sets `builder = { maxJobs; ... }` offload builds to each other over `ssh-ng://nix-ssh@<host>.tailaf2719.ts.net` (the tailnet, so it works off the LAN), authenticating with their SSH host keys (`modules/networking/build-pool.nix`). A timer probes the peers every 15s and the daemon reads `/run/build-pool/machines`, so powered-off members cost nothing: Lix retries a dead builder on every derivation. Members today: saturn, luna, ganymede. To add one, commit `ssh-keyscan -t ed25519 <host>` as its `ssh_host_ed25519_key.pub` and give it a `builder`.
 - **Pins**: every input is a tack pin in `.tack/pins.toml` (locked in `.tack/pins.lock.json`), flake or plain source tree (`type = "fetch"`). `flake.nix` declares no inputs; its `outputs` does `import ./.tack` and hands that to flake-parts as `inputs`, plus `self`. A pin's `patches` takes PR URLs (`tack patch add`), and `tack update` removes one once it merges. A patched pin evaluates from its patched tree, which must be in the local store first: `just deploy`/`just install` and CI run `just _patched` (`nix-build .tack -A _patched`) before eval, and before a bare `nh os switch` you run it yourself. `--inputs-from .` no longer works: the Justfile runs nixpkgs tools with `nix run -f "$(just _nixpkgs)" <attr>`.
-- **Gems**: `gems/` — Ruby gems used by scripts (locked with `bundle lock`).
 - **Packages**: `packages/` — every `packages/<name>/default.nix` is `pkgs.<name>` on every host and a flake package (CI prebuilds it), with no list to edit: `overlays/local-packages.nix` discovers them the way `hosts.nix` discovers hosts. A folder named after a nixpkgs attr shadows it. Consumers use `pkgs.<name>`, never `callPackage ../packages/...`. Everything in `cramt/my-nixpkgs` (`~/code/my-nixpkgs`, its own hourly updater) is overlaid whole; `packages/` is only for what isn't there, and a name in both fails eval.
 - **Zed extensions**: `packages/mkZedExtension.nix` builds an extension into Zed's `installed/<id>` layout (wasm32-wasip2 via fenix, tree-sitter parsers via `pkgsCross.wasi32`) so `modules/hm-features/zed.nix` can symlink it in. This is the only declarative route for extensions that aren't in Zed's registry — registry ones just go in the `extensions` list. Grammars are fetched at exactly the repo + revision the extension's own `extension.toml` declares, so they are never pinned separately.
 - **Scripts**: `scripts/` — Nix-defined scripts (`sway_gaming`, `keep_awake`, etc.).
@@ -119,7 +117,7 @@ what makes `just deploy` able to reach a host at all).
 |--------|---------|
 | `general` | Core user tools |
 | `graphical` | Wayland/desktop apps |
-| `development` | Dev toolchain (Go, Rust, Node, Ruby, Java, Zig, etc.) |
+| `development` | Dev toolchain (Go, Rust, Node, Java, Zig, etc.) |
 | `gaming` | Steam, game-related tools |
 | `work` | Work-specific config |
 
