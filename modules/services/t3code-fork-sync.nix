@@ -1,8 +1,9 @@
 # Keeps the T3 Code fork (cramt/t3code) merged with upstream (pingdotgg/t3code):
 # a T3 Code task on the fork's upstream schedule (FORK.md, "Upstream-triggered
-# tasks"), which runs once per new upstream head origin/main lacks. Each run
-# merges in a fresh worktree and pushes main; my-nixpkgs' updater picks the
-# new rev up from there, so nothing here builds or deploys.
+# tasks"), which runs for the newest upstream head origin/main lacks, at most
+# once per cooldownHours. Each run merges in a fresh worktree and pushes main;
+# my-nixpkgs' updater picks the new rev up from there, so nothing here builds
+# or deploys.
 {...}: {
   flake.nixosModules."services.t3code-fork-sync" = {
     config,
@@ -36,10 +37,16 @@
       };
       checkMinutes = lib.mkOption {
         type = lib.types.ints.positive;
-        # Upstream lands commits through the day; hourly batches them into a
-        # few merges a day rather than one run per commit.
         default = 60;
         description = "How often the server fetches upstream and decides.";
+      };
+      cooldownHours = lib.mkOption {
+        type = lib.types.ints.positive;
+        # Upstream lands commits all day, so the hourly check alone fired nine
+        # runs in 24h (2026-12-03/04), each a full merge, check and Android
+        # rebuild downstream. One a day keeps the fork close enough.
+        default = 24;
+        description = "Minimum time from one sync's start to the next.";
       };
     };
 
@@ -51,6 +58,7 @@
           project = cfg.checkout;
           schedule.upstream = {
             inherit (cfg) checkMinutes;
+            cooldownMinutes = cfg.cooldownHours * 60;
             upstream = "upstream/main";
             base = "origin/main";
           };
