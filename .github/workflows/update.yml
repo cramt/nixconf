@@ -54,14 +54,14 @@ jobs:
             git switch -c update origin/main
           fi
 
-      - name: Update tack pins, gems
+      - name: Update tack pins
         id: bump
         continue-on-error: true
         env:
           # tack reads this for GitHub API calls; `just hard_update` also
           # forwards it to nix as access-tokens.
           GITHUB_TOKEN: ${{ github.token }}
-        run: nix shell nixpkgs#just nixpkgs#bundler --command just hard_update
+        run: nix shell nixpkgs#just --command just hard_update
 
       # A bump that died halfway (one nix-update erroring) can leave a file
       # half-rewritten, so drop it rather than commit it. The main merge above
@@ -71,7 +71,7 @@ jobs:
           if [ "${{ steps.bump.outcome }}" != success ]; then
             git reset -q --hard
           elif ! git diff --quiet; then
-            git commit -qam "update: tack pins, gems ($(date -u +'%F %H:%M'))"
+            git commit -qam "update: tack pins ($(date -u +'%F %H:%M'))"
           fi
 
       # Pushes with GITHUB_TOKEN don't fire push events (GitHub's recursion

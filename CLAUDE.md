@@ -22,9 +22,8 @@ just update           # Merge the newest CI-green commit of the `update` branch 
                       # update.yml runs `just hard_update` every 6h on that branch (main merged in
                       # first) and prebuilds it into the hestia cache, so this never means building uncached.
                       # Warns when the branch tip is red or still building.
-just hard_update      # Bump tack pins and gems in place (builds whatever isn't cached)
+just hard_update      # Bump tack pins in place (builds whatever isn't cached)
 just update_pins [pin...]  # Update .tack pins only (all, or the named ones)
-just update_gems      # Update Ruby gem lockfile
 
 # Rescue/reinstall an x86 host: flash the generic installer USB, boot the host off
 # it (it comes up as `installer`, root ssh with the fleet keys, joins the home wifi
@@ -126,7 +125,6 @@ what makes `just deploy` able to reach a host at all).
 - **Felix**: Alex's Lix fork (`github:cramt/felix`, local checkout `~/code/felix`) is `nix.package` on every host, root daemon included. A Lix security release therefore means rebasing Felix and bumping the input before anything else. Its pin is `frozen` at a rev, so `just update` never bumps it. Bump it by hand with `just update_pins felix` after `felix/bench.py` passes.
 - **Binary cache**: hestia (`inputs.hestia`, Mic92's beta fork, the only one with the OCI backend), not cachix. Every CI leg pushes what it built, closure included, to `ghcr.io/cramt/nixconf/hestia` (a public package) and skips paths an upstream cache signed. hestia only serves through a local daemon, so luna (`site.hestia.host` in `myLib/site.nix`) runs `hestia serve --read-only` per CI runner system (x86_64 on 37515, aarch64 on 37516). Every other host substitutes from those over the tailnet (luna itself on localhost), at priority 30 (`modules/services/hestia-cache.nix`). hestia-beta is patched for this (`modules/services/hestia-*.patch`, not upstream yet): anonymous ghcr reads, and `--reload-interval 60`, since stock serve only lists heads at startup. `hestia-gc.yml` collects daily. CI still pushes to cramt.cachix.org as well, and hosts keep it as a substituter: hestia-beta currently drops a root's contents across runs (a drain whose view lacks the root publishes a bare `c-` head that resets it), so luna serves only a sliver of a closure. Drop the cachix step in `build.yml` once luna serves a whole host closure.
 - **Pins**: every input is a tack pin in `.tack/pins.toml` (locked in `.tack/pins.lock.json`), flake or plain source tree (`type = "fetch"`). `flake.nix` declares no inputs; its `outputs` does `import ./.tack` and hands that to flake-parts as `inputs`, plus `self`. A pin's `patches` takes PR URLs (`tack patch add`), and `tack update` removes one once it merges. A patched pin evaluates from its patched tree, which must be in the local store first: `just deploy`/`just install` and CI run `just _patched` (`nix-build .tack -A _patched`) before eval, and before a bare `nh os switch` you run it yourself. `--inputs-from .` no longer works: the Justfile runs nixpkgs tools with `nix run -f "$(just _nixpkgs)" <attr>`.
-- **Gems**: `gems/` — Ruby gems used by scripts (locked with `bundle lock`).
 - **Packages**: `packages/` — every `packages/<name>/default.nix` is `pkgs.<name>` on every host and a flake package (CI prebuilds it), with no list to edit: `overlays/local-packages.nix` discovers them the way `hosts.nix` discovers hosts. A folder named after a nixpkgs attr shadows it. Consumers use `pkgs.<name>`, never `callPackage ../packages/...`. Everything in `cramt/my-nixpkgs` (`~/code/my-nixpkgs`, its own hourly updater) is overlaid whole; `packages/` is only for what isn't there, and a name in both fails eval.
 - **Zed extensions**: `packages/mkZedExtension.nix` builds an extension into Zed's `installed/<id>` layout (wasm32-wasip2 via fenix, tree-sitter parsers via `pkgsCross.wasi32`) so `modules/hm-features/zed.nix` can symlink it in. This is the only declarative route for extensions that aren't in Zed's registry — registry ones just go in the `extensions` list. Grammars are fetched at exactly the repo + revision the extension's own `extension.toml` declares, so they are never pinned separately.
 - **Scripts**: `scripts/` — Nix-defined scripts (`sway_gaming`, `keep_awake`, etc.).
@@ -138,7 +136,7 @@ what makes `just deploy` able to reach a host at all).
 |--------|---------|
 | `general` | Core user tools |
 | `graphical` | Wayland/desktop apps |
-| `development` | Dev toolchain (Go, Rust, Node, Ruby, Java, Zig, etc.) |
+| `development` | Dev toolchain (Go, Rust, Node, Java, Zig, etc.) |
 | `gaming` | Steam, game-related tools |
 | `work` | Work-specific config |
 

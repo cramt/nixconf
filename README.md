@@ -29,9 +29,8 @@ just jobs=8 cores=8 deploy
 nh os switch
 
 just update           # Merge the newest CI-green `update` commit into main (see below)
-just hard_update      # Bump tack pins and gems in place
+just hard_update      # Bump tack pins in place
 just update_pins [pin...]  # Update .tack pins only (all, or the named ones)
-just update_gems      # Update Ruby gem lockfile
 
 # Infrastructure (uses 1Password for secrets)
 just tf <args>        # Run OpenTofu on the Cloudflare infra (just tf plan); `just deploy` applies it
@@ -123,7 +122,6 @@ hosts. A freshly rooted phone has no tailnet yet, so its first config goes over 
 | **Port assignment** | `portselector.nix` — deterministically assigns ports by hashing service names |
 | **Fleet metrics** | Push-based Prometheus on `luna`; agents remote_write through Caddy (`modules/services/metrics.nix`). Services register loopback scrapes via `localJobs`: Caddy per-vhost requests, cli-proxy-api (`cpa-prometheus` plugin), exportarr, nvidia-gpu |
 | **Pins** | `.tack/pins.toml` ([tack](https://github.com/manic-systems/tack)) — every input, flake or plain tree, with PR patches per pin |
-| **Gems** | `gems/` — Ruby gems used by scripts, locked with `bundle lock` |
 | **Packages** | `packages/` — custom packages |
 
 ### Home Manager Bundles
@@ -132,7 +130,7 @@ hosts. A freshly rooted phone has no tailnet yet, so its first config goes over 
 |--------|---------|
 | `general` | Core user tools |
 | `graphical` | Wayland/desktop apps |
-| `development` | Dev toolchain (Go, Rust, Node, Ruby, Java, Zig, etc.) |
+| `development` | Dev toolchain (Go, Rust, Node, Java, Zig, etc.) |
 | `gaming` | Steam and game-related tools |
 | `work` | Work-specific config |
 
