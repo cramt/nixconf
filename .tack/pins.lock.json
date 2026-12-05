@@ -277,9 +277,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "my-nixpkgs",
-    "rev": "29197e6f1874f5466bfa00e91d6a2db3b1c70353",
-    "narHash": "sha256-kLO5Ca//WjXFf4MRZv3bLxuwhcjKLM4VDE/qLVfkXuE=",
-    "lastModified": 1796445956,
+    "rev": "e5c379f0c9589576be18e451a1e21395ba6561d3",
+    "narHash": "sha256-zxpMfalsF8Vb4EcdiodGdQ5sh5YfbliZUGZ0o3Dd4kc=",
+    "lastModified": 1796450954,
     "public": true
   },
   "niri-flake": {
