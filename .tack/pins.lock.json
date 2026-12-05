@@ -255,9 +255,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "m365-copilot-proxy",
-    "rev": "edd13e8efab3aebe5a30734ebc9d09ec1b3947c9",
-    "narHash": "sha256-tOXAmioywrvCFH3WwU7wTpwkLTpIyx/eIkon94zYNTU=",
-    "lastModified": 1796151150,
+    "rev": "4aa827af94f3af64ac522a97c7eb40e740c70ee5",
+    "narHash": "sha256-e0V6S0KscIS/F6wniJaMrY0lJWvM7m1pySbGjWbI66Q=",
+    "lastModified": 1796477255,
     "public": true
   },
   "mattpocock-skills": {
