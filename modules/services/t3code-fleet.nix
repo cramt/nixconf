@@ -41,6 +41,8 @@
         myNixOS.services.t3code.fork = true;
         # Any server can be the one a device dictates or hears replies through.
         myNixOS.services.t3code.gemini = true;
+        # One server declares voice so every client agrees: the hub, which every device reaches.
+        myNixOS.services.t3code.voiceDefaults.enable = isHub;
         # What fleet.url points peers at. The vhost only answers the tailnet;
         # the proxy hands each request over with the client's tailnet address.
         myNixOS.tailnet-https.ports."443" = "";
