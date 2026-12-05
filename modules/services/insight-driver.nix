@@ -12,7 +12,9 @@
 # *When* a batch runs is T3 Code's own call: the tasks are on the fork's
 # quota schedule (cramt/t3code FORK.md, "Quota-gated tasks"). Every 5 minutes
 # the server starts a batch only when its project has no live thread (a batch
-# runs for hours; a second would write into the same checkout), its last three
+# runs for hours; a second would write into the same checkout; any background
+# work counts, awaited or not, and nothing starts in the 10 minutes after a
+# server restart, while interrupted batches resume), its last three
 # didn't all die at once, its disks have minFreeGiB free, and the pool is under
 # pace. "Under pace" is per window, not in total: an account's 7-day surplus is
 # what's left minus the share of the window still to run, so idle nights bank
