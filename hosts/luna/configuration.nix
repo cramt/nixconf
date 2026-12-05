@@ -137,6 +137,8 @@
       # Speech-to-text on the 1660: Bazarr's fallback when no provider has
       # subtitles that match a dub.
       whisper.subtitles.enable = true;
+      # Text-to-speech on the same card: T3 Code's spoken replies and calls.
+      kokoro.enable = true;
       foundryvtt = {
         enable = false;
         dataVolume = "/pool/configs/foundryvtt_a";

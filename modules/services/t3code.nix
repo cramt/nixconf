@@ -118,51 +118,82 @@
       voiceDefaults = {
         enable = lib.mkEnableOption ''
           declaring this server as every device's voice: a client that hasn't
-          chosen a dictation destination dictates through it with Gemini, and
-          spoken replies and calls through it use `voice` (cramt/t3code FORK.md,
-          "Declared defaults"). Needs `gemini`
+          chosen a dictation destination dictates through it with
+          `transcription`, and spoken replies and calls through it use
+          `replies` (cramt/t3code FORK.md, "Declared defaults")
         '';
-        voice = lib.mkOption {
-          # Gemini's prebuilt voices, as its speech-generation docs list them.
-          type = lib.types.enum [
-            "Zephyr"
-            "Puck"
-            "Charon"
-            "Kore"
-            "Fenrir"
-            "Leda"
-            "Orus"
-            "Aoede"
-            "Callirrhoe"
-            "Autonoe"
-            "Enceladus"
-            "Iapetus"
-            "Umbriel"
-            "Algieba"
-            "Despina"
-            "Erinome"
-            "Algenib"
-            "Rasalgethi"
-            "Laomedeia"
-            "Achernar"
-            "Alnilam"
-            "Schedar"
-            "Gacrux"
-            "Pulcherrima"
-            "Achird"
-            "Zubenelgenubi"
-            "Vindemiatrix"
-            "Sadachbia"
-            "Sadaltager"
-            "Sulafat"
-          ];
-          default = "Kore";
-          description = "Gemini prebuilt voice for spoken replies and calls.";
+        transcription = lib.mkOption {
+          type = lib.types.enum ["local" "gemini"];
+          default = "local";
+          description = ''
+            Where declared dictation runs: `local` is the server's own speech
+            model (English Parakeet on its GPU, no quota), `gemini` sends audio
+            to Google with the AI Studio key (needs `gemini`).
+          '';
         };
-        model = lib.mkOption {
-          type = lib.types.enum ["gemini-3.8-flash-tts" "gemini-3.8-flash-lite-tts"];
-          default = "gemini-3.8-flash-tts";
-          description = "Gemini TTS model; Flash Lite answers faster.";
+        replies = lib.mkOption {
+          type = lib.types.attrTag {
+            kokoro = lib.mkOption {
+              description = "Kokoro-82M on this host's GPU (myNixOS.services.kokoro): no quota.";
+              type = lib.types.submodule {
+                options.voice = lib.mkOption {
+                  type = lib.types.enum config.myNixOS.services.kokoro.voices;
+                  default = "af_heart";
+                  description = "Kokoro voice: a/b = American/British, f/m = female/male.";
+                };
+              };
+            };
+            gemini = lib.mkOption {
+              description = "Gemini TTS with the AI Studio key (needs `gemini`); the free tier allows 10 replies a day.";
+              type = lib.types.submodule {
+                options = {
+                  voice = lib.mkOption {
+                    # Gemini's prebuilt voices, as its speech-generation docs list them.
+                    type = lib.types.enum [
+                      "Zephyr"
+                      "Puck"
+                      "Charon"
+                      "Kore"
+                      "Fenrir"
+                      "Leda"
+                      "Orus"
+                      "Aoede"
+                      "Callirrhoe"
+                      "Autonoe"
+                      "Enceladus"
+                      "Iapetus"
+                      "Umbriel"
+                      "Algieba"
+                      "Despina"
+                      "Erinome"
+                      "Algenib"
+                      "Rasalgethi"
+                      "Laomedeia"
+                      "Achernar"
+                      "Alnilam"
+                      "Schedar"
+                      "Gacrux"
+                      "Pulcherrima"
+                      "Achird"
+                      "Zubenelgenubi"
+                      "Vindemiatrix"
+                      "Sadachbia"
+                      "Sadaltager"
+                      "Sulafat"
+                    ];
+                    default = "Kore";
+                  };
+                  model = lib.mkOption {
+                    type = lib.types.enum ["gemini-3.8-flash-tts" "gemini-3.8-flash-lite-tts"];
+                    default = "gemini-3.8-flash-tts";
+                    description = "Flash Lite answers faster.";
+                  };
+                };
+              };
+            };
+          };
+          default.kokoro = {};
+          description = "Voice for spoken replies and calls through this server.";
         };
       };
       fork = lib.mkEnableOption ''
@@ -198,8 +229,12 @@
       (lib.mkIf cfg.enable {
         assertions = [
           {
-            assertion = cfg.voiceDefaults.enable -> cfg.gemini;
+            assertion = cfg.voiceDefaults.enable -> (cfg.voiceDefaults.transcription == "gemini" || cfg.voiceDefaults.replies ? gemini) -> cfg.gemini;
             message = "myNixOS.services.t3code.voiceDefaults declares Gemini, so it needs the key: set myNixOS.services.t3code.gemini.";
+          }
+          {
+            assertion = cfg.voiceDefaults.enable -> cfg.voiceDefaults.replies ? kokoro -> config.myNixOS.services.kokoro.enable;
+            message = "myNixOS.services.t3code.voiceDefaults.replies.kokoro needs myNixOS.services.kokoro on this host.";
           }
           {
             assertion = cfg.gemini -> cfg.fork;
@@ -227,12 +262,16 @@
             {continueThreadsAfterServerUpdate = true;}
             (lib.mkIf cfg.voiceDefaults.enable {
               voice = {
-                transcription = "gemini";
-                replies = {
-                  provider = "gemini";
-                  inherit (cfg.voiceDefaults) model voice;
-                };
+                inherit (cfg.voiceDefaults) transcription;
+                replies = let
+                  provider = lib.head (lib.attrNames cfg.voiceDefaults.replies);
+                in
+                  {inherit provider;} // cfg.voiceDefaults.replies.${provider};
               };
+            })
+            # Spoken replies in Kokoro for any device that picks it, declared or not.
+            (lib.mkIf config.myNixOS.services.kokoro.enable {
+              speechSynthesisEndpoints.kokoro = config.myNixOS.services.kokoro.url;
             })
             (lib.mkIf (cfg.usageHub != null) {
               usageLimitSources.cliproxy = {
