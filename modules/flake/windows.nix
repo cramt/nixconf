@@ -89,10 +89,15 @@ in {
     # profile (`dfnstrate persist seed --force` to redo it). Zen may stay
     # open: dfnstrate copies its exclusively locked WAL databases around the
     # lock.
+    # history: places.sqlite and favicons.sqlite too (history and bookmarks);
+    # without it the seed is cookies, logins and containers only.
     {
-      persist.firefox.seed.profile = let
-        zen = self.nixosConfigurations.saturn.config.home-manager.users.cramt.programs.zen-browser;
-      in "${zen.configPath}/${zen.profiles.default.path}";
+      persist.firefox.seed = {
+        profile = let
+          zen = self.nixosConfigurations.saturn.config.home-manager.users.cramt.programs.zen-browser;
+        in "${zen.configPath}/${zen.profiles.default.path}";
+        history = true;
+      };
     }
   ];
 }
