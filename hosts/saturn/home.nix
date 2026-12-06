@@ -18,6 +18,7 @@
     monitor-kvm.enable = true;
     bundles.gaming.enable = true;
     helium.enable = true;
+    helix.enable = true;
     agentsview.enable = true;
     # Copied into saturn's Windows at each logon (windows.nix, wsl.linux.files).
     claude-code.windows.enable = true;

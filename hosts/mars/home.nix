@@ -21,6 +21,7 @@
     claude-code.outlook.enable = true;
 
     helium.enable = true;
+    helix.enable = true;
     blueman.enable = true;
     firefox.profiles = {
       cramt = {
