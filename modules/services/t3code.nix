@@ -138,7 +138,7 @@
               type = lib.types.submodule {
                 options.voice = lib.mkOption {
                   type = lib.types.enum config.myNixOS.services.kokoro.voices;
-                  default = "af_heart";
+                  default = "af_sky"; # picked by ear from all 15 female voices, 2026-12-06
                   description = "Kokoro voice: a/b = American/British, f/m = female/male.";
                 };
               };
