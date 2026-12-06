@@ -147,5 +147,10 @@ Run `dfnstrate reboot`: it sets the firmware's one-shot BootNext to the
 Windows Boot Manager entry whose ESP is present and reboots (`--no-reboot` to
 only set it). The firmware boot menu also works.
 
-Windows keeps the hardware clock in UTC like Linux, and Fast Startup is off, so
-the 970's NTFS mounts read-write from Linux.
+Windows keeps the hardware clock in UTC like Linux, and Fast Startup and
+hibernation are off, so the 970's NTFS mounts read-write from Linux after
+Windows shuts down. Leave Windows with "Shut down" or "Reboot to Linux" in
+the launcher, not the power button: a Windows that stops without shutting
+down (power button held, reset, power cut) leaves its NTFS log for itself
+to replay, and `dfnstrate update` refuses the volume until Windows has
+booted once more and shut down.

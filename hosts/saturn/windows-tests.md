@@ -57,6 +57,34 @@ that broke. This boot tests the loop:
     `default apps:` line this logon, and no `SystemSettings` process is
     hanging around (`Get-Process SystemSettings`). Quote both.
 
+## New in this build: Shut down, and no hibernation (defenestrate 6e4c252)
+
+On 2026-12-06 `dfnstrate update` refused the volume as "hibernated". It
+wasn't: hiberfil.sys was zeroed and HiberbootEnabled was 0. The 2026-12-05
+session ended about 80 s after boot without shutting down (no shutdown
+events, ShutdownTime still 2026-12-03, no crash dump), so the NTFS log
+wasn't closed. ntfs-3g gives that the same exit code as hibernation, and
+`update` now tells them apart by hiberfil.sys. The launcher's only clean way
+out used to be "Reboot to Linux", so it now lists "Shut down", and the
+config turns hibernation off as well as Fast Startup.
+
+50. **How the 2026-12-05 session ended.** The System log's Kernel-Power 41
+    for that boot (`Get-WinEvent -FilterHashtable @{LogName='System';
+    Id=41,6008} -MaxEvents 3 | Format-List TimeCreated,Message`, plus
+    `$_.Properties` for 41): quote BugcheckCode, PowerButtonTimestamp and
+    SleepInProgress. A non-zero PowerButtonTimestamp means the power button
+    was held.
+51. **Hibernation is off.** `HKLM\SYSTEM\CurrentControlSet\Control\Power`
+    has HibernateEnabled and HibernateEnabledDefault = 0 (`boot-machine.log`
+    shows the system import), `powercfg /a` says hibernation isn't available,
+    and quote whether `C:\hiberfil.sys` still exists (`Get-Item -Force`).
+    The value only takes effect from the boot after the import, so if it's
+    still there, say so; that's not a failure yet.
+52. **Shut down is in the launcher.** Ask Alex to tap Super and type "shut":
+    "Shut down" is listed. Don't start it yourself unless the report is
+    done and copied. If Alex uses it to leave Windows, the Linux side reads
+    `shell.log`: `dfn release`, `wsl --shutdown` and `shutting down` lines.
+
 ## New in this build: fixed-size windows and title bars (defenestrate, after 02c478f)
 
 2026-11-28 found two shell bugs. League's game still lost its bottom edge:
