@@ -1,0 +1,38 @@
+--- a/src/wayland/handlers/image_copy_capture/user_data.rs
++++ b/src/wayland/handlers/image_copy_capture/user_data.rs
+@@ -70,12 +70,11 @@
+     }
+ 
+     fn remove_session(&mut self, session: &SessionRef) {
+-        self.user_data()
+-            .get::<ImageCopySessionsData>()
+-            .unwrap()
+-            .borrow_mut()
+-            .sessions
+-            .retain(|s| s != session);
++        // A failed capture can remove a session from a holder that never got one
++        // (no ImageCopySessionsData yet); there's nothing to remove, so don't panic.
++        if let Some(data) = self.user_data().get::<ImageCopySessionsData>() {
++            data.borrow_mut().sessions.retain(|s| s != session);
++        }
+     }
+ 
+     fn sessions(&self) -> Vec<SessionRef> {
+@@ -194,12 +193,11 @@
+     }
+ 
+     fn remove_session(&mut self, session: &SessionRef) {
+-        self.user_data()
+-            .get::<ImageCopySessionsData>()
+-            .unwrap()
+-            .borrow_mut()
+-            .sessions
+-            .retain(|s| s != session);
++        // A failed capture can remove a session from a holder that never got one
++        // (no ImageCopySessionsData yet); there's nothing to remove, so don't panic.
++        if let Some(data) = self.user_data().get::<ImageCopySessionsData>() {
++            data.borrow_mut().sessions.retain(|s| s != session);
++        }
+     }
+     fn sessions(&self) -> Vec<SessionRef> {
+         self.user_data()

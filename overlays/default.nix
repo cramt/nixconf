@@ -35,7 +35,17 @@ inputs: [
   # bump and see whether the check phase actually passes.
   (final: prev: {
     cosmic-comp = prev.cosmic-comp.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [../patches/no_ssd.patch];
+      patches =
+        (old.patches or [])
+        ++ [
+          ../patches/no_ssd.patch
+          # Workaround: a failed window capture (e.g. a game's XWayland window briefly at
+          # 65535x0) calls remove_session on a surface that never had a capture session,
+          # and its .unwrap() panics, taking the whole session down.
+          # https://github.com/pop-os/cosmic-comp/issues/2383 — drop once remove_session
+          # stops unwrapping ImageCopySessionsData upstream (the patch will fail to apply).
+          ../patches/cosmic-comp-image-copy-remove-session.patch
+        ];
       doCheck = false;
     });
   })
