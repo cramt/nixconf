@@ -52,12 +52,19 @@ in {
         # a DNS hiccup then would leave a target dead until restart. Two
         # unrelated anycast networks, so one provider's bad day doesn't read
         # as the line's.
-        default = [
-          site.lan_gateway
-          "1.1.1.1"
-          "9.9.9.9"
-          "2606:4700:4700::1111"
-        ];
+        #
+        # luna's LAN address is the control: the blackouts of 2026-12-07 hit
+        # the FritzBox and the internet from saturn and luna in the same
+        # second. If a LAN peer still answers while the gateway doesn't, the
+        # FritzBox itself is stalling; if it drops too, it's the switch/cabling.
+        default =
+          [
+            site.lan_gateway
+            "1.1.1.1"
+            "9.9.9.9"
+            "2606:4700:4700::1111"
+          ]
+          ++ lib.optional (config.networking.hostName != "luna") site.luna_internal_address;
         description = "Hosts smokeping_prober pings every second.";
       };
     };
