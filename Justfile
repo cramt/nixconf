@@ -218,6 +218,29 @@ install host addr="installer" mode="mount":
       --phases "$phases" --disko-mode "{{mode}}" "${extra[@]}"
     echo ">> done. reboot {{host}} off its own disk: ssh root@{{addr}} reboot"
 
+# Take a host's nixos-facter hardware report into hosts/<host>/facter.json,
+# probed on the host itself as root over the tailnet. USB is dropped: it's
+# whatever happens to be plugged in that moment (luna's FPGA boards), so it
+# churns, and facter only reads it to spot fingerprint readers.
+# `just facter saturn mars`
+facter +hosts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    facter=$(nix build --no-link --print-out-paths -f "$(just _nixpkgs)" nixos-facter)
+    failed=()
+    for h in {{hosts}}; do
+      addr=$(nix eval --raw ".#deployTargets.$h.nixos.address")
+      if ! ssh -o ConnectTimeout=5 "root@$addr" true 2>/dev/null; then
+        echo ">> $h is offline, skipped" >&2; failed+=("$h"); continue
+      fi
+      nix copy --to "ssh-ng://root@$addr" "$facter"
+      ssh "root@$addr" "$facter/bin/nixos-facter --log-level warn -o /dev/stdout" \
+        | jq --sort-keys 'del(.hardware.usb)' > "hosts/$h/facter.json.tmp"
+      mv "hosts/$h/facter.json.tmp" "hosts/$h/facter.json"
+      echo ">> hosts/$h/facter.json"
+    done
+    [ ${#failed[@]} -eq 0 ] || { echo "skipped: ${failed[*]}" >&2; exit 1; }
+
 # The pinned nixpkgs' store path, for `nix run -f` (the flake has no inputs
 # for --inputs-from to read).
 _nixpkgs:
