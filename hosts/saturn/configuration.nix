@@ -176,7 +176,7 @@ in {
       };
       # Upstream's unit is WantedBy=multi-user.target, so it's up from boot.
       vintagestory = {
-        enable = true;
+        enable = false;
         dataDir = "/srv/vintagestory";
         admins = ["cramt"];
         whitelist = ["Maladorra"];
