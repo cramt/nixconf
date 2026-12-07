@@ -3,7 +3,7 @@
 { inputs, ... }: {
   flake.nixosModules.default = { config, lib, pkgs, ... }: let
     determinate = inputs.nix-src.packages ? ${pkgs.stdenv.hostPlatform.system};
-    otlpEndpoint = config.myNixOS.services.tracing.otlpEndpoint;
+    otlpEndpoint = config.myNixOS.services.otel.otlpEndpoint;
   in {
     imports = [
       inputs.home-manager.nixosModules.home-manager
@@ -31,9 +31,6 @@
         if determinate
         then pkgs.determinate-nix
         else pkgs.felix;
-      # Only Determinate Nix emits traces, so Felix hosts don't run an agent.
-      myNixOS.services.tracing.agent.enable =
-        lib.mkDefault (determinate && !config.myNixOS.services.tracing.server.enable);
 
       # quadlet-nix auto-enables when this is left null (its default), which
       # pulls podman — and transitively matplotlib — into the build of hosts that

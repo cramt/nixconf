@@ -126,9 +126,9 @@
         # op://Homelab/Metrics/remoteWritePassword and reaches agents via op-secrets.
         auth.hashedPassword = "$2a$14$np6mAmdVPkGBrPrFnV4rSeUw45WaHHvVngHupMyOSyClwwnL7444a";
       };
-      # Fleet traces (Determinate Nix's), read through grafana. Same disk
-      # reasoning as the TSDB.
-      tracing.server = {
+      # Fleet traces, read through grafana; their span metrics go into the
+      # prometheus above. Same disk reasoning as the TSDB.
+      otel.tempo = {
         enable = true;
         dataDir = "/pool/tempo";
       };

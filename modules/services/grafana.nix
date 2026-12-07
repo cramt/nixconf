@@ -123,7 +123,7 @@
                 jsonData.timeInterval = config.myNixOS.services.metrics.server.scrapeInterval;
               }
             ]
-            ++ lib.optional config.myNixOS.services.tracing.server.enable {
+            ++ lib.optional config.myNixOS.services.otel.tempo.enable {
               name = "Tempo";
               type = "tempo";
               url = "http://127.0.0.1:${toString config.port-selector.ports.tempo}";

@@ -161,5 +161,10 @@ in {
   # 2 cores and 512 MB: this board substitutes, it never compiles.
   nix.settings.max-jobs = 1;
 
+  # The collector is a 171 MB binary, and nothing here speaks OTLP: Felix
+  # doesn't trace, and no service exports. Its nixpkgs recipe doesn't
+  # cross-build either (runs host ocb and the new binary at build time).
+  myNixOS.services.otel.agent.enable = false;
+
   system.stateVersion = "26.05";
 }
