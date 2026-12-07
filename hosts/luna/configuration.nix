@@ -166,6 +166,7 @@
   networking.networkmanager.enable = true;
   myNixOS.ingress-shaping.enable = true;
   myNixOS.local-dns.enable = true;
+  myNixOS.services.network-probes.enable = true;
 
   networking.interfaces.enp3s0.wakeOnLan = {
     policy = ["magic"];

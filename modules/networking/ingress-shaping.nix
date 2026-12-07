@@ -68,6 +68,10 @@ in {
       # Loading ifb would otherwise create ifb0/ifb1 nobody uses.
       boot.extraModprobeConfig = "options ifb numifbs=0";
       boot.kernelModules = [ "ifb" "sch_cake" "act_mirred" "cls_flower" ];
+      # cake's bytes and drops on the ifb are this host's internet-only
+      # ingress, which interface counters can't separate from LAN copies. It
+      # answers "who was filling the line" when services.network-probes spikes.
+      services.prometheus.exporters.node.enabledCollectors = ["qdisc"];
       networking.networkmanager.dispatcherScripts = [{
         source = lib.getExe script;
         type = "basic";

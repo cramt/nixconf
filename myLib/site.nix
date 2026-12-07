@@ -5,6 +5,8 @@
   # in infra/tailscale.nix): <host>.tailaf2719.ts.net
   tailnet_domain = "tailaf2719.ts.net";
   luna_internal_address = "192.168.178.24";
+  # The FritzBox: router, DHCP and the LAN's DNS forwarder.
+  lan_gateway = "192.168.178.1";
   ip = "185.187.144.195";
   # Home line's download rate, measured with 16 parallel cache.nixos.org NAR
   # fetches (103 Mbit/s, 2026-11-29). myNixOS.ingress-shaping shapes under it.

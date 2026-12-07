@@ -207,6 +207,7 @@ in {
   networking.networkmanager.enable = true;
   myNixOS.ingress-shaping.enable = true;
   myNixOS.local-dns.enable = true;
+  myNixOS.services.network-probes.enable = true;
 
   # The T3 Code server's own settings (myNixOS.services.t3code is the fleet
   # wiring: port, secrets).

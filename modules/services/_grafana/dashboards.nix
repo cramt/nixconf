@@ -529,6 +529,73 @@ in {
       ];
     };
 
+  # The home line from inside the house (services/network-probes.nix), next to
+  # who was filling it (ingress-shaping's cake qdisc, internet-only bytes).
+  network = let
+    smokeQuantile = q: ''histogram_quantile(${q}, sum by (instance, host, le) (rate(smokeping_response_duration_seconds_bucket[$__rate_interval])))'';
+    shaper = metric: ''rate(node_qdisc_${metric}_total{device=~"ifb-.*", kind="cake"}[$__rate_interval])'';
+  in
+    dashboard {
+      uid = "network";
+      title = "Network";
+      panels = [
+        (text ''
+          Pings every second from saturn, luna and mars to the FritzBox and three internet anchors; DNS probed through MagicDNS, dnsmasq and the FritzBox every 15s.
+          **Reading a spike:** FritzBox fine but internet bad means the line is full, so check *Internet ingress* for who filled it. FritzBox bad too means the LAN or the router itself.
+        '')
+        (timeseries {
+          title = "Latency p95";
+          unit = "s";
+          queries = [{expr = smokeQuantile "0.95"; legend = "{{instance}} → {{host}}";}];
+        })
+        (timeseries {
+          title = "Packet loss";
+          unit = "percentunit";
+          min = 0;
+          queries = [
+            {
+              expr = ''1 - sum by (instance, host) (rate(smokeping_response_duration_seconds_count[$__rate_interval])) / sum by (instance, host) (rate(smokeping_requests_total[$__rate_interval]))'';
+              legend = "{{instance}} → {{host}}";
+            }
+          ];
+        })
+        (timeseries {
+          title = "Internet ingress per host";
+          description = "Bytes through each host's cake shaper: internet only, LAN copies excluded. The line is ~100 Mbit; each shaper caps its own host at 90, so two hosts together can still overfill it.";
+          unit = "bps";
+          queries = [{expr = "8 * ${shaper "bytes"}"; legend = "{{instance}}";}];
+        })
+        (timeseries {
+          title = "Shaper drops per second";
+          description = "cake dropping to keep its queue short. Steady drops mean that host is at its cap.";
+          unit = "short";
+          queries = [{expr = shaper "drops"; legend = "{{instance}}";}];
+        })
+        (timeseries {
+          title = "DNS lookup time";
+          unit = "s";
+          queries = [{expr = ''probe_dns_lookup_time_seconds{job=~"dns-.*"}''; legend = "{{instance}} {{job}}";}];
+        })
+        (timeseries {
+          title = "DNS failures";
+          description = "Probes that timed out (5s) or didn't get NOERROR.";
+          unit = "short";
+          min = 0;
+          queries = [{expr = ''1 - probe_success{job=~"dns-.*"}''; legend = "{{instance}} {{job}}";}];
+        })
+        (timeseries {
+          title = "Latency p50 / max bucket";
+          description = "p50 is the baseline; the upper bucket shows the worst ping in each interval.";
+          unit = "s";
+          w = 24;
+          queries = [
+            {expr = smokeQuantile "0.5"; legend = "p50 {{instance}} → {{host}}";}
+            {expr = smokeQuantile "1"; legend = "max {{instance}} → {{host}}";}
+          ];
+        })
+      ];
+    };
+
   usage = dashboard {
     uid = "usage";
     title = "Usage audit";
