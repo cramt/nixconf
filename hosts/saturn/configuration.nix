@@ -8,8 +8,7 @@
   dfnstrate = inputs.defenestrate.packages.${pkgs.stdenv.hostPlatform.system}.dfnstrate;
 in {
   imports = [
-    # Include the results of the hardware scan.
-    ./hardware-configuration.nix
+    ./external-storage.nix
     # Declarative partitioning: Linux on the 980, Windows owns the 970 EVO (see disko.nix).
     inputs.disko.nixosModules.default
     ./disko.nix
@@ -20,6 +19,11 @@ in {
   # /nix rides on the same btrfs filesystem as /, but keep it mounted in stage-1 so the
   # store is available before switch-root (matches the pre-disko behaviour).
   fileSystems."/nix".neededForBoot = true;
+
+  # Kernel modules, microcode, firmware and graphics come from the report
+  # (`just facter saturn` to retake it).
+  hardware.facter.reportPath = ./facter.json;
+  powerManagement.cpuFreqGovernor = "ondemand";
 
   security.polkit.enable = true;
 
