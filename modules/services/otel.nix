@@ -185,10 +185,15 @@ in {
               };
               processor.span_metrics = {
                 dimensions = ["host.name"];
+                # The default tops out at 16.4s; builds and big substitutions
+                # run for minutes, and would all pile into the last bucket.
+                histogram_buckets = [0.01 0.05 0.1 0.25 0.5 1 2.5 5 10 30 60 120 300 600 1200 3600];
                 # Span names become a label kept for years. Nix names spans
-                # after its activity enum, subcommand or HTTP method, but falls
-                # back to free activity text (store paths and all), so only
-                # the bounded names make series. A new traced app adds its
+                # after its activities (CamelCase: Build, QueryMissing,
+                # SubstitutionGoal, ...), the command (`nix build`,
+                # `nix-store`) or the HTTP method, but falls back to free
+                # activity text (lowercase prose with store paths), so only
+                # the bounded shapes make series. A new traced app adds its
                 # span names here.
                 filter_policies = [
                   {
@@ -197,7 +202,7 @@ in {
                       attributes = [
                         {
                           key = "name";
-                          value = "^(CopyPath|FileTransfer|Realise|CopyPaths|Builds|Build|OptimiseStore|VerifyPaths|Substitute|QueryPathInfo|PostBuildHook|BuildWaiting|FetchTree|daemon connection|GET|HEAD|POST|PUT|nix( [a-z-]+)*)$";
+                          value = "^([A-Z][A-Za-z]+|daemon connection|GET|HEAD|POST|PUT|nix(-[a-z]+)?( [a-z-]+)*)$";
                         }
                       ];
                     };

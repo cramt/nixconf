@@ -432,6 +432,103 @@ in {
   };
 
   # The reason the metrics stack exists: evidence for pruning nixconf.
+  # Span metrics Tempo's metrics-generator derives from Determinate Nix's
+  # traces (services/otel.nix): the CLI as service "nix", builds and
+  # substitutions mostly in the daemon as "nix-daemon".
+  nix = let
+    calls = span: extra: ''traces_spanmetrics_calls_total{service=~"nix|nix-daemon", span_name=~"${span}"${extra}}'';
+    rate = span: ''sum by (host_name) (rate(${calls span ""}[$__rate_interval]))'';
+    quantile = q: span: ''histogram_quantile(${q}, sum by (host_name, le) (rate(traces_spanmetrics_latency_bucket{service=~"nix|nix-daemon", span_name=~"${span}"}[$__rate_interval])))'';
+    errors = ''status_code="STATUS_CODE_ERROR"'';
+  in
+    dashboard {
+      uid = "nix";
+      title = "Nix";
+      time = "now-7d";
+      panels = [
+        (text ''
+          What Determinate Nix did on each host: builds, substitutions, downloads, and which `nix` commands ran. Span metrics derived from traces, so data only starts at the first deploy with `services.otel`.
+          For a single slow build, open **Explore → Tempo** and search `{resource.host.name="<host>" && name="Build"}`.
+        '')
+        (stat {
+          title = "Builds in range";
+          queries = [{expr = ''sum(increase(${calls "Build" ""}[$__range]))''; instant = true;}];
+        })
+        (stat {
+          title = "Substitutions in range";
+          queries = [{expr = ''sum(increase(${calls "Substitute" ""}[$__range]))''; instant = true;}];
+        })
+        (stat {
+          title = "Failed builds in range";
+          queries = [{expr = ''sum(increase(${calls "Build" ", ${errors}"}[$__range])) or vector(0)''; instant = true;}];
+        })
+        (stat {
+          title = "Commands in range";
+          queries = [{expr = ''sum(increase(${calls "nix.*" ""}[$__range]))''; instant = true;}];
+        })
+        (timeseries {
+          title = "Builds per minute";
+          description = "Local and offloaded builds, attributed to the host that asked for them.";
+          unit = "short";
+          queries = [{expr = "60 * ${rate "Build"}"; legend = "{{host_name}}";}];
+        })
+        (timeseries {
+          title = "Substitutions per minute";
+          unit = "short";
+          queries = [{expr = "60 * ${rate "Substitute"}"; legend = "{{host_name}}";}];
+        })
+        (timeseries {
+          title = "Build duration p50 / p95";
+          unit = "s";
+          queries = [
+            {expr = quantile "0.5" "Build"; legend = "p50 {{host_name}}";}
+            {expr = quantile "0.95" "Build"; legend = "p95 {{host_name}}";}
+          ];
+        })
+        (timeseries {
+          title = "Substitution duration p95";
+          unit = "s";
+          queries = [{expr = quantile "0.95" "Substitute"; legend = "{{host_name}}";}];
+        })
+        (bars {
+          title = "Commands run";
+          description = "Root span per invocation: `nix <subcommand>`, or the legacy tool (`nix-store`, `nix-env`).";
+          w = 12;
+          queries = [
+            {
+              expr = ''sort_desc(sum by (span_name) (increase(${calls "nix.*" ""}[$__range])))'';
+              legend = "{{span_name}}";
+              instant = true;
+            }
+          ];
+        })
+        (bars {
+          title = "Time spent per activity";
+          description = "Summed span time over the range. Nested spans overlap (a Build sits inside Builds and Realise), so the rows don't add up.";
+          unit = "s";
+          w = 12;
+          queries = [
+            {
+              expr = ''sort_desc(sum by (span_name) (increase(traces_spanmetrics_latency_sum{service=~"nix|nix-daemon", span_name!~"nix.*"}[$__range])))'';
+              legend = "{{span_name}}";
+              instant = true;
+            }
+          ];
+        })
+        (timeseries {
+          title = "Errors per minute by activity";
+          unit = "short";
+          w = 24;
+          queries = [
+            {
+              expr = ''60 * sum by (span_name, host_name) (rate(traces_spanmetrics_calls_total{service=~"nix|nix-daemon", ${errors}}[$__rate_interval]))'';
+              legend = "{{host_name}} {{span_name}}";
+            }
+          ];
+        })
+      ];
+    };
+
   usage = dashboard {
     uid = "usage";
     title = "Usage audit";
