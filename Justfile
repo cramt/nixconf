@@ -227,14 +227,17 @@ facter +hosts:
     #!/usr/bin/env bash
     set -euo pipefail
     facter=$(nix build --no-link --print-out-paths -f "$(just _nixpkgs)" nixos-facter)
+    # First contact takes the host key on trust: the tailnet already
+    # authenticated the node, and a fresh install has a new key anyway.
+    export NIX_SSHOPTS="-o StrictHostKeyChecking=accept-new"
     failed=()
     for h in {{hosts}}; do
       addr=$(nix eval --raw ".#deployTargets.$h.nixos.address")
-      if ! ssh -o ConnectTimeout=5 "root@$addr" true 2>/dev/null; then
+      if ! ssh $NIX_SSHOPTS -o ConnectTimeout=5 "root@$addr" true 2>/dev/null; then
         echo ">> $h is offline, skipped" >&2; failed+=("$h"); continue
       fi
       nix copy --to "ssh-ng://root@$addr" "$facter"
-      ssh "root@$addr" "$facter/bin/nixos-facter --log-level warn -o /dev/stdout" \
+      ssh $NIX_SSHOPTS "root@$addr" "$facter/bin/nixos-facter --log-level warn -o /dev/stdout" \
         | jq --sort-keys 'del(.hardware.usb)' > "hosts/$h/facter.json.tmp"
       mv "hosts/$h/facter.json.tmp" "hosts/$h/facter.json"
       echo ">> hosts/$h/facter.json"
