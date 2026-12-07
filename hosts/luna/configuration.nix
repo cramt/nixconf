@@ -126,6 +126,12 @@
         # op://Homelab/Metrics/remoteWritePassword and reaches agents via op-secrets.
         auth.hashedPassword = "$2a$14$np6mAmdVPkGBrPrFnV4rSeUw45WaHHvVngHupMyOSyClwwnL7444a";
       };
+      # Fleet traces (Determinate Nix's), read through grafana. Same disk
+      # reasoning as the TSDB.
+      tracing.server = {
+        enable = true;
+        dataDir = "/pool/tempo";
+      };
       metrics.textfiles.insight-driver = "${config.myNixOS.services.insight-driver.stateDir}/metrics.prom";
       # Dashboards over the above at grafana.<domain>, behind the passkey.
       grafana.enable = true;

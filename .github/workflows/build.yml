@@ -166,8 +166,8 @@ jobs:
           # after 1.13.0); plain `cachix push` in the post step has no such cap.
           useDaemon: false
 
-      # Felix (nix.package on every host) is never in a public cache, so legs
-      # compile it, and its functional tests nest the Nix sandbox. Ubuntu
+      # Neither nix.package (Determinate Nix built against our nixpkgs, Felix on
+      # venus) is in a public cache, so legs compile them, and their tests nest the Nix sandbox. Ubuntu
       # 24.04 images strip capabilities from unprivileged user namespaces via
       # AppArmor, so nested unshare fails and the tests' golden output gains
       # "auto-disabling sandboxing". The runner image keeps this on by design

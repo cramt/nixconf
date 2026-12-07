@@ -1,7 +1,10 @@
 # NixOS base configuration — imported as nixosModules.default
 # Provides core nix settings, overlays, and imports shared modules
 { inputs, ... }: {
-  flake.nixosModules.default = { config, lib, pkgs, ... }: {
+  flake.nixosModules.default = { config, lib, pkgs, ... }: let
+    determinate = inputs.nix-src.packages ? ${pkgs.stdenv.hostPlatform.system};
+    otlpEndpoint = config.myNixOS.services.tracing.otlpEndpoint;
+  in {
     imports = [
       inputs.home-manager.nixosModules.home-manager
       inputs.stylix.nixosModules.stylix
@@ -19,11 +22,18 @@
       # alongside NetworkManager. NM already owns DHCP wherever it runs.
       hardware.facter.detected.dhcp.enable = lib.mkIf config.networking.networkmanager.enable (lib.mkDefault false);
       services.gnome.gcr-ssh-agent.enable = false;
-      # Felix (Alex's Lix fork, see overlays/default.nix) is the whole Nix on
-      # every host, root daemon included. That makes Lix security releases
-      # urgent: rebase Felix onto them and bump the input before anything
-      # else. It also covers venus, whose stock nixpkgs lix can't cross-build.
-      nix.package = pkgs.felix;
+      # Determinate Nix (nix-src, no determinate-nixd) is the whole Nix, root
+      # daemon included, on every platform nix-src builds for. venus (armv7l)
+      # isn't one, so it keeps Felix (Alex's Lix fork, see overlays/default.nix),
+      # whose package.nix cross-builds where stock nixpkgs lix can't. A Lix
+      # security release still means rebasing Felix for venus.
+      nix.package =
+        if determinate
+        then pkgs.determinate-nix
+        else pkgs.felix;
+      # Only Determinate Nix emits traces, so Felix hosts don't run an agent.
+      myNixOS.services.tracing.agent.enable =
+        lib.mkDefault (determinate && !config.myNixOS.services.tracing.server.enable);
 
       # quadlet-nix auto-enables when this is left null (its default), which
       # pulls podman — and transitively matplotlib — into the build of hosts that
@@ -130,7 +140,21 @@
       };
       nix.extraOptions = ''
         !include /run/nix/free-space.conf
+        !include /etc/nix/otlp.conf
       '';
+
+      # Behind !include, not nix.settings: nixpkgs validates nix.conf by
+      # running `nix config show` in the sandbox, which with otlp on fails to
+      # export there and warns, and the check fails on any warning. Felix
+      # doesn't know these settings, so it never gets the file.
+      environment.etc."nix/otlp.conf" = lib.mkIf (determinate && otlpEndpoint != null) {
+        text = ''
+          otlp = true
+          otlp-endpoint = ${otlpEndpoint}
+        '';
+      };
+      systemd.services.nix-daemon.restartTriggers =
+        lib.mkIf (determinate && otlpEndpoint != null) [config.environment.etc."nix/otlp.conf".source];
 
       nix.daemonCPUSchedPolicy = "idle";
       nix.daemonIOSchedClass = "idle";

@@ -28,6 +28,7 @@
     "nix-colors": "github:misterio77/nix-colors",
     "nix-games": "github:cramt/nix-games",
     "nix-index-database": "github:Mic92/nix-index-database",
+    "nix-src": "github:DeterminateSystems/nix-src",
     "nixarr": "github:nix-media-server/nixarr",
     "nixos-fpga": "github:A-H-Technology/nixos-fpga",
     "nixos-raspberrypi": "github:nvmd/nixos-raspberrypi/nixos-unstable",
@@ -327,6 +328,17 @@
     "narHash": "sha256-HD+gzu9E9NDrh3T5CaZiCwP5JRKhu3PpNLgGcw9EtDk=",
     "lastModified": 1796554698,
     "public": true
+  },
+  "nix-src": {
+    "type": "github",
+    "owner": "DeterminateSystems",
+    "repo": "nix-src",
+    "rev": "90aa86e46c7837286517eb40248b9dd0f8803459",
+    "narHash": "sha256-HB2kYCdgEQXPWHeJdBFsFGP/9HPs85H8c50cIILSI4E=",
+    "lastModified": 1796414828,
+    "public": true,
+    "tag": "v3.24.5",
+    "version": "3.24.5"
   },
   "nixarr": {
     "type": "github",

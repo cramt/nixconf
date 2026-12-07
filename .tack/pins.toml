@@ -35,7 +35,19 @@ group = "core"
 url = "github:nixos/nixpkgs/nixos-26.05"
 group = "core"
 
-# Felix: Alex's soft fork of Lix. Frozen so `tack update` never bumps it:
+# Determinate Nix (pkgs.determinate-nix): nix.package on every host nix-src
+# builds for (x86_64/aarch64). Its source only, never the closed determinate-nixd
+# daemon. Follows release tags, not main, since it runs as the root daemon.
+# Own nixpkgs, the one Determinate tests against: on nixos-unstable its
+# wasmtime fails in zstd-sys and a libutil URL test mangles IPv6 zone ids.
+[inputs.nix-src]
+url = "github:DeterminateSystems/nix-src"
+group = "tooling"
+tag = "v{version}"
+exclude_follow = ["nixpkgs"]
+
+# Felix: Alex's soft fork of Lix, nix.package on venus (armv7l), which nix-src
+# doesn't build for. Frozen so `tack update` never bumps it:
 # every Felix commit has to clear felix/bench.py first. Bump it by hand with
 # `tack update felix` (which re-freezes at the new rev).
 # Own nixpkgs below the top: its nix_2_18 input builds an old Nix on purpose

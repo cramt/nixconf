@@ -122,7 +122,13 @@
                 # Lets $__rate_interval know samples are this far apart.
                 jsonData.timeInterval = config.myNixOS.services.metrics.server.scrapeInterval;
               }
-            ];
+            ]
+            ++ lib.optional config.myNixOS.services.tracing.server.enable {
+              name = "Tempo";
+              type = "tempo";
+              url = "http://127.0.0.1:${toString config.port-selector.ports.tempo}";
+              editable = false;
+            };
           };
           dashboards.settings = {
             apiVersion = 1;

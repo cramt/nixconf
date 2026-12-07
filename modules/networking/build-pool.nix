@@ -1,9 +1,10 @@
 # Distributed builds across whichever fleet machines are switched on. Members
 # are the hosts whose host.nix sets `builder` (see modules/flake/hosts.nix);
 # each one serves builds to the others and offloads to them in turn, so it
-# doesn't matter which machine `just deploy` runs from. Felix builds locally
-# while a local max-jobs slot is free and only offloads the overflow (stock
-# Lix never builds locally while a matching remote exists).
+# doesn't matter which machine `just deploy` runs from. Determinate Nix, like
+# upstream Nix, offloads to any peer with a free slot even while local max-jobs
+# slots sit idle (build-remote only checks local capacity when no peer is free).
+# Felix's local-first patch never made it upstream.
 { ... }: {
   flake.nixosModules."networking.build-pool" = { lib, pkgs, hostDir, buildPool, ... }:
     let

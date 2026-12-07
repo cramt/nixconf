@@ -52,6 +52,13 @@ inputs: [
 
   (import ./local-packages.nix).overlay
 
+  # pkgs.determinate-nix: nix-src's own build on its own nixpkgs (see its pin).
+  # Only exists where nix-src builds natively, which is where nixos-default.nix
+  # picks it.
+  (final: prev: {
+    determinate-nix = inputs.nix-src.packages.${final.stdenv.hostPlatform.system}.default;
+  })
+
   # pkgs.felix from Felix's own package.nix: Lix's recipe, which knows how to
   # cross-compile (nixpkgs' lix recipes fail at configure for venus' armv7l).
   # Its scope is spliced for cross, which only works with the overlay applied
