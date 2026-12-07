@@ -17,6 +17,7 @@
     "hestia": "github:Mic92/hestia-beta/v4.0.0-beta.3",
     "home-manager": "github:nix-community/home-manager",
     "hyprshell": "github:H3rmt/hyprshell",
+    "iets": "github:numtide/iets",
     "import-tree": "github:vic/import-tree",
     "jellarr": "github:cramt/jellarr",
     "llm-agents": "github:numtide/llm-agents.nix",
@@ -222,6 +223,15 @@
     "rev": "38659bfe42028972abc51dbe487c9403f53ddd16",
     "narHash": "sha256-46sygOoJYloveycbSld/OgJfon7UfMdrxP6L1mBymZs=",
     "lastModified": 1795113274,
+    "public": true
+  },
+  "iets": {
+    "type": "github",
+    "owner": "numtide",
+    "repo": "iets",
+    "rev": "d13ab7b07a396c0c35021a44e601deb13693ebde",
+    "narHash": "sha256-cLv4T2i2oJCmwzrdHKiAMxlKy5K9DFnFPIHi8PYB2nE=",
+    "lastModified": 1796563407,
     "public": true
   },
   "import-tree": {

@@ -66,6 +66,7 @@
           agent-browser
           devenv
           geminicommit
+          inputs.iets.packages.${pkgs.stdenv.hostPlatform.system}.default
           inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code
           # Google's agent, signed in on its own: not routed through
           # cliproxyapi's antigravity accounts. Same build T3 Code runs.

@@ -334,3 +334,11 @@ type = "fetch"
 url = "git+https://codeberg.org/spade-lang/zed-spade"
 group = "sources"
 type = "fetch"
+
+# iets: numtide's Rust Nix evaluator, as a CLI next to nix (not nix.package).
+# Tracks main because import-from-derivation (numtide/iets#816) landed after
+# v0.3.0 and stylix's palette.json needs it. Switch to `tag = "v{version}"`
+# once a release past v0.3.0 is out.
+[inputs.iets]
+url = "github:numtide/iets"
+group = "tooling"
