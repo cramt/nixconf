@@ -1,7 +1,8 @@
 # Shapes what arrives from the internet to just under the line rate, so the
 # queue builds here (where cake drops fairly) instead of in the ISP's bloated
-# downstream buffer. Without it a deploy's 16 parallel substitutions fill the
-# ~100 Mbit line: WAN RTT went 14 -> 140 ms, the FritzBox's DNS forwarder timed
+# downstream buffer. Unshaped, a full line (2.1 Gbit) takes WAN RTT from 14 to
+# 70-100 ms (2026-12-07). Before that, a deploy's 16 parallel substitutions
+# took it to 140 ms, the FritzBox's DNS forwarder timed
 # out for the whole house and narinfo lookups failed (`just deploy saturn`,
 # 2026-11-29).
 #
@@ -76,6 +77,24 @@ in {
         source = lib.getExe script;
         type = "basic";
       }];
+      # The dispatcher only fires on link events, so without this a deploy that
+      # changes the rate leaves the old cake running until the next replug.
+      # restartTriggers re-runs it on every switch that changes the script.
+      systemd.services.ingress-shaping-reapply = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "NetworkManager.service" ];
+        restartTriggers = [ script ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        path = [ pkgs.iproute2 pkgs.gawk ];
+        script = ''
+          for iface in $(ip -o route show default | awk '{print $5}' | sort -u); do
+            ${lib.getExe script} "$iface" up
+          done
+        '';
+      };
     };
   };
 }

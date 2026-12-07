@@ -8,9 +8,12 @@
   # The FritzBox: router, DHCP and the LAN's DNS forwarder.
   lan_gateway = "192.168.178.1";
   ip = "185.187.144.195";
-  # Home line's download rate, measured with 16 parallel cache.nixos.org NAR
-  # fetches (103 Mbit/s, 2026-11-29). myNixOS.ingress-shaping shapes under it.
-  wan_downlink_mbit = 100;
+  # Home line's download rate: 8 parallel streams from Hetzner/OVH with the
+  # shaper off, 2150 Mbit/s (2026-12-07; the FritzBox syncs at 2400/550). The
+  # earlier 100 came from cache.nixos.org NAR fetches, which measured
+  # cache.nixos.org, and capped every host at 90 Mbit for a week.
+  # myNixOS.ingress-shaping shapes under it.
+  wan_downlink_mbit = 2150;
   # The fleet binary cache (modules/services/hestia-cache.nix). .github/workflows
   # repeats `oci`, since YAML can't read this file.
   hestia = {

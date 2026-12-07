@@ -561,7 +561,7 @@ in {
         })
         (timeseries {
           title = "Internet ingress per host";
-          description = "Bytes through each host's cake shaper: internet only, LAN copies excluded. The line is ~100 Mbit; each shaper caps its own host at 90, so two hosts together can still overfill it.";
+          description = "Bytes through each host's cake shaper: internet only, LAN copies excluded. The line is ~2.1 Gbit; each shaper caps its own host at 90% of that, so two hosts together can still overfill it (luna's 1G NIC caps it lower anyway).";
           unit = "bps";
           queries = [{expr = "8 * ${shaper "bytes"}"; legend = "{{instance}}";}];
         })
