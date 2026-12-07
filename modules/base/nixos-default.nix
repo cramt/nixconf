@@ -60,6 +60,19 @@
       # Drop this once that issue is closed.
       systemd.services.systemd-hostnamed.restartIfChanged = false;
 
+      # avahi clears a stale /run/avahi-daemon/pid as root before dropping
+      # privileges, but nixpkgs' sandbox bounds root to CAP_SYS_CHROOT/SETUID/
+      # SETGID, so it can't unlink in the avahi-owned dir. One unclean exit (a
+      # dbus-broker reload at boot did it on saturn, 2026-12-07) then fails every
+      # later start, which deploy-rs turns into a rollback. "+" runs this outside
+      # the sandbox; systemd only starts the unit with no instance running, so
+      # the file is always stale here.
+      # https://github.com/NixOS/nixpkgs/issues/554650
+      # Drop once that issue is closed.
+      systemd.services.avahi-daemon.serviceConfig.ExecStartPre = lib.mkIf config.services.avahi.enable [
+        "+${pkgs.coreutils}/bin/rm -f /run/avahi-daemon/pid"
+      ];
+
       # nix.optimise dedupes the store but never deletes from it, so a host
       # without a gc timer only grows: mars reached 100% of its 468G root
       # holding 103k unrooted paths (133G) against 3 live generations.
