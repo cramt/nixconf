@@ -15,6 +15,9 @@
     config = {
       systemd.user.settings.Manager.DefaultEnvironment = ''"PATH=/run/wrappers/bin:/etc/profiles/per-user/%u/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin"'';
       stylix.enable = true;
+      # facter's DHCP sets useDHCP per detected NIC, which starts dhcpcd on it
+      # alongside NetworkManager. NM already owns DHCP wherever it runs.
+      hardware.facter.detected.dhcp.enable = lib.mkIf config.networking.networkmanager.enable (lib.mkDefault false);
       services.gnome.gcr-ssh-agent.enable = false;
       # Felix (Alex's Lix fork, see overlays/default.nix) is the whole Nix on
       # every host, root daemon included. That makes Lix security releases
