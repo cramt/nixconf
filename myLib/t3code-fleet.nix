@@ -29,6 +29,7 @@ in rec {
     saturn = "t3-saturn";
     ganymede = "t3-ganymede";
     mars = "t3-mars";
+    callisto = "t3-callisto";
   };
   # Where peers link to each other: the tailnet, not the public vhosts.
   url = host: "https://${host}.${site.tailnet_domain}";

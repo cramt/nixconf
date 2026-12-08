@@ -24,8 +24,20 @@
     bundles.general.stylixAsset = ../../media/artemis2_1.jpg;
     bundles.general.enable = true;
     bundles.users.enable = true;
-    services.sshd.enable = true;
+    services = {
+      sshd.enable = true;
+      # A T3 Code server in the fleet (myLib/t3code-fleet.nix), sharing the
+      # cores with the build pool.
+      t3code = {
+        enable = true;
+        # Nobody is ever logged in to 1Password here.
+        onDiskSshKey.enable = true;
+      };
+    };
   };
+
+  # codex ships enabled in t3code, but there's no codex CLI to run.
+  services.t3code.providers.codex = false;
 
   # A builder that sleeps is a builder that times out the pool's probes.
   services.logind.settings.Login = {
