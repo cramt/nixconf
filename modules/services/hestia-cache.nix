@@ -4,10 +4,7 @@
 # serves through a local HTTP daemon, never to Nix directly, hence luna.
 #
 # The server is whichever host site.hestia.host names, so there is no second
-# switch that could disagree with where the clients point. A host with
-# work-tailnet runs its own daemon on localhost instead: while the work profile
-# is active it's off the fleet tailnet and can't see luna, but the package is
-# public, so it can read ghcr itself.
+# switch that could disagree with where the clients point.
 #
 # Unsigned narinfos, so `trusted=true`: only this repo's workflows can push
 # to the package (fork PRs get read-only tokens), the same people a cachix
@@ -25,9 +22,8 @@ in {
   }: let
     cfg = config.myNixOS.services.hestia-cache;
     isServer = config.networking.hostName == h.host;
-    servesItself = isServer || config.myNixOS.services.work-tailnet.enable;
-    address =
-      if servesItself
+        address =
+      if isServer
       then "127.0.0.1"
       else "${h.host}.${site.tailnet_domain}";
     listen =
@@ -61,7 +57,7 @@ in {
           h.ports;
       }
 
-      (lib.mkIf servesItself {
+      (lib.mkIf isServer {
         port-selector.set-ports =
           lib.mapAttrs' (system: port: lib.nameValuePair (toString port) "hestia-${system}") h.ports;
 

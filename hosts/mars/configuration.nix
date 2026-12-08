@@ -77,6 +77,7 @@
       work-tailnet = {
         enable = true;
         authKeyReference = "op://Homelab/WorkTailnet/authKey";
+        sshHosts = ["mirrodin" "zendikar" "ravnica"];
       };
       caddy = {
         enable = false;
