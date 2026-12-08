@@ -167,6 +167,11 @@ deploy *names:
 # mode=disko wipes and repartitions. The SSH host keys survive when the old disk
 # still mounts; otherwise a build pool member needs its ssh_host_ed25519_key.pub
 # re-keyscanned afterwards.
+# A wipe also takes a machine still running some other Linux (root ssh with the
+# fleet keys): nixos-anywhere kexecs it into its installer first, a step it
+# skips on the stick. kexec drops wifi, so that machine needs ethernet, and it
+# can hang outright (callisto's Clevo went black and never came back): the stick
+# is the reliable route.
 #
 # `just install ganymede`, `just install ganymede 192.168.178.50 disko`
 install host addr="installer" mode="mount":
@@ -177,6 +182,7 @@ install host addr="installer" mode="mount":
     cfg=".#nixosConfigurations.{{host}}.config"
 
     phases=disko,install
+    [ "{{mode}}" = disko ] && phases=kexec,$phases
     if [ "$(nix eval "$cfg.system.build" --apply 'b: b ? diskoScript')" != true ]; then
       # No disko layout (mars): nothing to mount or format it with, so the
       # partitions have to be mounted at /mnt on the stick by hand first.
@@ -192,17 +198,27 @@ install host addr="installer" mode="mount":
       [ "$ans" = yes ] || { echo aborted; exit 1; }
       files=$(mktemp -d); trap 'rm -rf "$files"' EXIT
       extra=(--extra-files "$files")
-      # A wipe takes /etc/opnix-token with it; bring this machine's along so
-      # secrets render on first boot, same as flash-eros does.
-      if [ "$(nix eval "$cfg.services.onepassword-secrets.enable")" = true ]; then
-        install -D -m0640 /etc/opnix-token "$files/etc/opnix-token"
-      fi
+      # A wipe takes /etc/opnix-token with it; every host's op-secrets reads it,
+      # so bring this machine's along and secrets render on first boot.
+      install -D -m0640 /etc/opnix-token "$files/etc/opnix-token"
+      # op-secrets fetches over the network, so a wifi-only host could never
+      # render the PSK that gets it on the network. Render those few here.
+      nix eval --json "$cfg.myNixOS.secrets" --apply \
+        's: map (n: { inherit (s.${n}) reference path; }) (builtins.filter (n: builtins.substring 0 7 n == "wifiPsk") (builtins.attrNames s))' \
+        | jq -r '.[] | "\(.reference) \(.path)"' | while read -r ref dest; do
+          install -d -m0751 "$files$(dirname "$dest")"
+          (umask 077; OP_SERVICE_ACCOUNT_TOKEN=$(cat /etc/opnix-token) op read "$ref" > "$files$dest")
+          echo ">> pre-rendered $dest"
+        done
       # Carry the old SSH host keys over if the disk still mounts: they're the
       # build pool's identity (ssh_host_ed25519_key.pub) and in every known_hosts.
       ssho=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
+      # Only a nix-carrying target (the stick) can take the mount script; some
+      # other Linux about to be kexec'd has no old NixOS disk to rescue keys from.
       mount=$(nix build --no-link --print-out-paths "$cfg.system.build.mountScript")
-      NIX_SSHOPTS="${ssho[*]}" nix copy --to "ssh://root@{{addr}}" "$mount"
-      if ssh "${ssho[@]}" "root@{{addr}}" "$mount >/dev/null 2>&1 && ls /mnt/etc/ssh/ssh_host_ed25519_key >/dev/null"; then
+      if ssh "${ssho[@]}" "root@{{addr}}" 'command -v nix-store' >/dev/null \
+        && NIX_SSHOPTS="${ssho[*]}" nix copy --to "ssh://root@{{addr}}" "$mount" \
+        && ssh "${ssho[@]}" "root@{{addr}}" "$mount >/dev/null 2>&1 && ls /mnt/etc/ssh/ssh_host_ed25519_key >/dev/null"; then
         install -d -m0755 "$files/etc/ssh"
         ssh "${ssho[@]}" "root@{{addr}}" 'cd /mnt/etc/ssh && tar -c ssh_host_*' \
           | tar -C "$files/etc/ssh" -x
