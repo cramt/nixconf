@@ -288,9 +288,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "my-nixpkgs",
-    "rev": "16527813b3edbd37f1dbe86ea57dc776d0293009",
-    "narHash": "sha256-stvaQMWiNg9eeOOSquPkuwD16nObe3Qz+9qprmwqIJA=",
-    "lastModified": 1796697723,
+    "rev": "0eb3efc7e6af9433788cb0422ef1dd448f8750fb",
+    "narHash": "sha256-EaIoRcbQ59U73JcPY3KvxtPTeTlL/JzncY9vwJDo960=",
+    "lastModified": 1796822281,
     "public": true
   },
   "niri-flake": {
@@ -407,9 +407,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "NUR",
-    "rev": "08ba38874217100cf76e7e366b382a2191a2138b",
-    "narHash": "sha256-FDDDfzNdXsf+d5/uL+a5b2kCGYAXFLiy75sMBr7uNFs=",
-    "lastModified": 1796815934,
+    "rev": "f6410fa7c197f4d8567802ab229b8cd32624be9a",
+    "narHash": "sha256-oMPuDbimP3rCnm/rfTtBgUNSkLL6FK7Bz48zs3yHHXo=",
+    "lastModified": 1796821216,
     "public": true
   },
   "nvf": {
@@ -434,9 +434,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "progress-engine",
-    "rev": "ec18f3e43be10f6f5cf429374e7e71bac2e0617e",
-    "narHash": "sha256-b2g8GhRulqCejo9l3fBs5XLzfkPMdL4rX7gErgry4FY=",
-    "lastModified": 1796654546,
+    "rev": "a8336ec504b9d48cf6e4d332a44489705d1ad65e",
+    "narHash": "sha256-4bgVNXVFV813C9SQ5iCHc/1cAIm1N8wgu0M8b++WTMI=",
+    "lastModified": 1796820570,
     "public": true
   },
   "quadlet-nix": {
