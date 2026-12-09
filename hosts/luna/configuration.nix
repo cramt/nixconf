@@ -13,8 +13,12 @@
   # Kernel modules, microcode, firmware and DHCP come from the report
   # (`just facter luna` to retake it).
   hardware.facter.reportPath = ./facter.json;
-  # Always-on server: facter has no opinion on the governor.
-  powerManagement.cpuFreqGovernor = "powersave";
+  # Always-on server: facter has no opinion on the governor. Not
+  # "powersave": luna's i7-4770K has no HWP, so the kernel runs intel_pstate
+  # in passive mode, where powersave is the generic governor that pins every
+  # core at its minimum. luna sat at 800 MHz under full load and built about
+  # 3x slower than callisto. schedutil idles as low and clocks up for work.
+  powerManagement.cpuFreqGovernor = "schedutil";
 
   boot = {
     loader.systemd-boot.enable = true;
