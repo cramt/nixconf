@@ -25,6 +25,11 @@ in {
         # What every app on the host actually asks (resolv.conf).
         magicdns = "100.100.100.100";
         fritzbox = site.lan_gateway;
+        # Bypasses the FritzBox's forwarder. On 2026-12-09 every resolver above
+        # timed out for 12 minutes while ping 8.8.8.8 stayed clean; all of them
+        # chain to the FritzBox, so without this one there's no telling its
+        # forwarder apart from the ISP's DNS (86.48.60.10) behind it.
+        cloudflare = "1.1.1.1";
       }
       // lib.optionalAttrs config.myNixOS.local-dns.enable {
         dnsmasq = "127.0.0.1";
@@ -82,6 +87,14 @@ in {
         listenAddress = "127.0.0.1";
         port = ports.smokeping_prober;
         hosts = cfg.pingTargets;
+      };
+      # smokeping_prober's pingers exit for good on their first send error, but
+      # the process stays up. Started before the link at saturn's boot on
+      # 2026-12-09, it got "network is unreachable" for every target and served
+      # zero pings for 7 hours while reporting up=1.
+      systemd.services.prometheus-smokeping-exporter = {
+        wants = ["network-online.target"];
+        after = ["network-online.target"];
       };
 
       services.prometheus.exporters.blackbox = {
