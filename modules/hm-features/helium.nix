@@ -9,10 +9,11 @@ in {
     # Chromium's vertical_tabs.enabled for its own layout enum, helium.browser.layout
     # (HeliumLayoutType in chrome/browser/ui/helium/helium_layout_state_controller.h:
     # 0 classic, 1 compact, 2 vertical, 3 dynamic). On top of that, Helium's zen mode
-    # unpinned, to match Zen's compact mode (modules/hm-features/zen.nix): the sidebar
-    # and toolbar stay hidden until the pointer reaches them. custom_chrome_frame off is
-    # "use system title bar": the flake's wrapper passes WaylandWindowDecorations, so
-    # Chromium otherwise draws its own min/max/close inside niri despite prefer-no-csd.
+    # so nothing takes vertical space: the sidebar stays pinned, and the toolbar is
+    # hidden until the pointer reaches the top edge (or the omnibox takes focus), then
+    # slides in over the page instead of pushing it down. Helium's own frame
+    # (custom_chrome_frame) because zen mode fades its min/max/close out with the
+    # toolbar; the system title bar would bring back a header bar on COSMIC.
     # Only on a cold start: a running Helium holds its prefs in memory and writes them
     # all back on exit, over anything written in the meantime. Collapsed state and width
     # stay the browser's.
@@ -32,9 +33,9 @@ in {
           jq -c '.helium.browser += {
               layout: 2,
               zen_mode: true,
-              zen_mode_sidebar_pinned: false,
+              zen_mode_sidebar_pinned: true,
               zen_mode_top_chrome_pinned: false
-            } | .browser.custom_chrome_frame = false' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
+            } | .browser.custom_chrome_frame = true' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
         fi
         exec ${helium}/bin/helium "$@"
       '';
