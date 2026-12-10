@@ -10,7 +10,7 @@
         policies = { DisableAppUpdate = true; DisableTelemetry = true; };
         profiles.default = {
           extensions.packages =
-            import ../../myLib/browser-extensions.nix pkgs.nur.repos.rycee.firefox-addons
+            (import ../../myLib/browser-extensions.nix).firefox pkgs.nur.repos.rycee.firefox-addons
             # Not on AMO, so Windows Firefox can't have it (modules/flake/windows.nix).
             ++ [
               (mkZenExtension {

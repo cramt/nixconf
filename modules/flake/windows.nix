@@ -52,7 +52,7 @@
   # to AMO as unlisted for signing, then pointing install_url at the signed
   # xpi (a wsl.linux.files copy and a file:/// URL).
   firefoxPolicies = let
-    extensions = import ../../myLib/browser-extensions.nix self.nixosConfigurations.saturn.pkgs.nur.repos.rycee.firefox-addons;
+    extensions = (import ../../myLib/browser-extensions.nix).firefox self.nixosConfigurations.saturn.pkgs.nur.repos.rycee.firefox-addons;
   in {
     # zen.nix's DisableAppUpdate isn't mirrored: nothing else updates
     # Firefox on Windows.
