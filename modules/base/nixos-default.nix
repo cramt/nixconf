@@ -188,6 +188,15 @@
           "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
           "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
         ];
+        # flake.nix's nixConfig caches system-wide as well, read from the one
+        # place they are written. accept-flake-config only reaches `nix`
+        # commands on this flake; anything else talking to the daemon
+        # (iets, which never applies a flake's nixConfig, triskaidekaphile,
+        # a plain nix-build) ran without cache.numtide.com and the rest. On
+        # a 5-host update, nix build fetched 304 paths from cache.numtide.com
+        # that the others got more slowly elsewhere.
+        extra-substituters = (import ../../flake.nix).nixConfig.extra-substituters;
+        extra-trusted-public-keys = (import ../../flake.nix).nixConfig.extra-trusted-public-keys;
       };
       # /tmp lives on the root fs and survives reboots, so whatever a crashed
       # process leaves behind stays indefinitely -- mars was holding 1.4G of
