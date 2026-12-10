@@ -41,6 +41,24 @@
           publicKey = peer.hostKey;
         }) peers;
 
+        # A client keeping a member awake while it has builds there reaches it
+        # over ssh, which logind counts as neither a local nor an active
+        # session, so blocking sleep asks for admin auth nobody can type
+        # (allow_any = auth_admin_keep in org.freedesktop.login1.policy).
+        # saturn sat at its login screen with GDM's 15-minute auto-suspend
+        # due and no way for a bench on luna to hold it up. Wheel could
+        # already do this with a password; this drops the prompt for these
+        # two actions only.
+        security.polkit.extraConfig = ''
+          polkit.addRule(function(action, subject) {
+            if ((action.id == "org.freedesktop.login1.inhibit-block-sleep" ||
+                 action.id == "org.freedesktop.login1.inhibit-block-idle") &&
+                subject.isInGroup("wheel")) {
+              return polkit.Result.YES;
+            }
+          });
+        '';
+
         # Without distributedBuilds the nixpkgs module forces `builders` to null.
         nix.distributedBuilds = true;
         nix.settings = {
