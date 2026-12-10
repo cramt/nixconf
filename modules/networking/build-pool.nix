@@ -59,6 +59,15 @@
           });
         '';
 
+        # A cgroup per build, so the daemon reports each build's CPU time in
+        # its result, to a client over ssh as well. Without it a scheduler
+        # only knows a remote build's wall time, not how many cores it used,
+        # and costs crowding by guesswork. ~0.3 ms a build; a cancelled
+        # build is then killed with cgroup.kill. nix-daemon.service already
+        # has Delegate=yes. (triskaidekaphile docs/research/build-overheads.md)
+        nix.settings.experimental-features = [ "cgroups" ];
+        nix.settings.use-cgroups = true;
+
         # Without distributedBuilds the nixpkgs module forces `builders` to null.
         nix.distributedBuilds = true;
         nix.settings = {
