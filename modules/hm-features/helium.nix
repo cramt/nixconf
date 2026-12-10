@@ -4,11 +4,13 @@ in {
   hmModules.features.helium = { config, lib, pkgs, ... }: let
     helium = inputs.helium-browser.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-    # Vertical tabs (the Zen-style sidebar) are a profile pref, vertical_tabs.enabled,
-    # with no enterprise policy behind them, so the launcher writes the pref in before
-    # Helium starts. Only on a cold start: a running Helium holds its prefs in memory
-    # and writes them all back on exit, over anything written in the meantime.
-    # Everything else under vertical_tabs (collapsed, width) stays the browser's.
+    # Vertical tabs (the Zen-style sidebar) are a profile pref with no enterprise policy
+    # behind them, so the launcher writes it in before Helium starts. Helium swapped
+    # Chromium's vertical_tabs.enabled for its own layout enum, helium.browser.layout
+    # (HeliumLayoutType in chrome/browser/ui/helium/helium_layout_state_controller.h:
+    # 0 classic, 1 compact, 2 vertical, 3 dynamic). Only on a cold start: a running
+    # Helium holds its prefs in memory and writes them all back on exit, over anything
+    # written in the meantime. Collapsed state and width stay the browser's.
     launcher = pkgs.writeShellApplication {
       name = "helium";
       runtimeInputs = [ pkgs.jq pkgs.coreutils ];
@@ -22,7 +24,7 @@ in {
           mkdir -p "$dir/Default"
           [ -s "$prefs" ] || echo '{}' > "$prefs"
           tmp=$(mktemp "$prefs.XXXXXX")
-          jq -c '.vertical_tabs.enabled = true' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
+          jq -c '.helium.browser.layout = 2' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
         fi
         exec ${helium}/bin/helium "$@"
       '';
