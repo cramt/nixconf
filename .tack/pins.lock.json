@@ -27,6 +27,7 @@
     "niri-flake": "github:sodiboo/niri-flake",
     "nix-colors": "github:misterio77/nix-colors",
     "nix-games": "github:cramt/nix-games",
+    "nix-grpc-store": "github:Mic92/nix-grpc-store",
     "nix-index-database": "github:Mic92/nix-index-database",
     "nix-src": "github:DeterminateSystems/nix-src",
     "nixarr": "github:nix-media-server/nixarr",
@@ -318,6 +319,15 @@
     "rev": "75642ed6f795bc3d4bdd9f0a672bcb8a1a7e8e1a",
     "narHash": "sha256-YTCJvyTiZVluAhgRMLG+i01BOSgBrogZP60wU9ZLS0k=",
     "lastModified": 1795961741,
+    "public": true
+  },
+  "nix-grpc-store": {
+    "type": "github",
+    "owner": "Mic92",
+    "repo": "nix-grpc-store",
+    "rev": "266a14c824a677f9e6abd9abcf7ffdb043152792",
+    "narHash": "sha256-+Z3P5OnAMqWGXw64pOArpEm3PiU5ywcOgprcVWNfzVE=",
+    "lastModified": 1796678253,
     "public": true
   },
   "nix-index-database": {

@@ -5,7 +5,7 @@
 # upstream Nix, offloads to any peer with a free slot even while local max-jobs
 # slots sit idle (build-remote only checks local capacity when no peer is free).
 # Felix's local-first patch never made it upstream.
-{ ... }: {
+{ inputs, ... }: {
   flake.nixosModules."networking.build-pool" = { lib, pkgs, hostDir, buildPool, ... }:
     let
       self = baseNameOf hostDir;
@@ -13,6 +13,7 @@
       machinesFile = "/run/build-pool/machines";
       # Same on every member, since peers dial each other's.
       loadPort = 38780;
+      grpcPort = 50051;
 
       # Rendered inside the probe's double quotes: $slots is filled in per run.
       machineLine = peer: lib.concatStringsSep " " [
@@ -26,7 +27,23 @@
       ];
     in
     {
+      imports = [ inputs.nix-grpc-store.nixosModules.server ];
+
       config = lib.mkIf (buildPool ? ${self}) {
+        # The store over gRPC as well as ssh, for clients that dial grpc://
+        # (triskaidekaphile): one TLS-less HTTP/2 connection carries every
+        # worker-protocol session, where ssh opens a session and a process
+        # per connection; about 20 at once tripped sshd's MaxStartups. Plain
+        # text on purpose: the port is closed on the LAN (only tailscale0 is
+        # a trusted interface), and every tailnet device is ours. Clients are
+        # trusted, since they ship unsigned build inputs, as over ssh-ng.
+        services.nix-grpc-daemon = lib.mkIf buildPool.${self}.grpc {
+          enable = true;
+          listen = "0.0.0.0:${toString grpcPort}";
+          trustClients = true;
+        };
+        port-selector.set-ports.${toString grpcPort} = lib.mkIf buildPool.${self}.grpc "nix_grpc_daemon";
+
         nix.sshServe = {
           enable = true;
           protocol = "ssh-ng";
