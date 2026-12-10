@@ -181,6 +181,63 @@
           };
         };
       };
+
+      # cosmic-comp keeps output modes in its own state (~/.local/state/cosmic-comp/
+      # outputs.ron), not in anything this config writes, and falls back to the EDID
+      # "preferred" mode when the link drops (monitor KVM switch, sleep). saturn's
+      # 240 Hz panel sat at 59.977 Hz for days that way, which also squeezed its
+      # 48-240 Hz VRR range to 48-60. cosmic-randr has no hotplug event, so check
+      # every 15 s and put back what myHomeManager.monitors declares. A Sunshine
+      # stream switches the mode on purpose and marks it with sunshine-display-mode
+      # (hosts/saturn/sunshine.nix); leave the output alone while that file exists.
+      systemd.user.services.cosmic-display-modes = lib.mkIf (config.myHomeManager.monitors != [ ]) {
+        Unit = {
+          Description = "Hold COSMIC outputs at the modes in myHomeManager.monitors";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+          ConditionEnvironment = "XDG_CURRENT_DESKTOP=COSMIC";
+        };
+        Service = {
+          ExecStart = lib.getExe (pkgs.writeShellApplication {
+            name = "cosmic-display-modes";
+            runtimeInputs = [ pkgs.cosmic-randr pkgs.gawk pkgs.coreutils ];
+            text = ''
+              want() {
+                ${lib.concatMapStrings (m: lib.optionalString (m.refresh_rate != null) ''
+                  echo ${lib.escapeShellArgs [
+                    m.port
+                    (toString m.res.width)
+                    (toString m.res.height)
+                    (toString (builtins.floor (m.refresh_rate * 1000 + 0.5)))
+                    (toString m.refresh_rate)
+                  ]}
+                '') config.myHomeManager.monitors}
+              }
+              while true; do
+                if [[ ! -s "''${XDG_RUNTIME_DIR:?}/sunshine-display-mode" ]] \
+                  && listing=$(cosmic-randr list --kdl 2>/dev/null); then
+                  while read -r port w h mhz hz; do
+                    current=$(awk -v o="$port" '
+                      /^output / { cur = ($2 == "\"" o "\"") }
+                      cur && $1 == "mode" && /current=#true/ { print $2, $3, $4 }
+                    ' <<<"$listing")
+                    [[ -n $current ]] || continue
+                    read -r cw ch cmhz <<<"$current"
+                    if [[ $cw != "$w" || $ch != "$h" ]] || (( cmhz - mhz > 50 || mhz - cmhz > 50 )); then
+                      echo "$port at ''${cw}x''${ch}@''${cmhz} mHz, declared ''${w}x''${h}@''${mhz}; setting it"
+                      cosmic-randr mode --refresh "$hz" "$port" "$w" "$h" || true
+                    fi
+                  done < <(want)
+                fi
+                sleep 15
+              done
+            '';
+          });
+          Restart = "on-failure";
+          RestartSec = 5;
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+      };
     };
   };
 }
