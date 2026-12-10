@@ -5,7 +5,7 @@
 # upstream Nix, offloads to any peer with a free slot even while local max-jobs
 # slots sit idle (build-remote only checks local capacity when no peer is free).
 # Felix's local-first patch never made it upstream.
-{ ... }: {
+{ inputs, ... }: {
   flake.nixosModules."networking.build-pool" = { lib, pkgs, hostDir, buildPool, ... }:
     let
       self = baseNameOf hostDir;
@@ -13,6 +13,7 @@
       machinesFile = "/run/build-pool/machines";
       # Same on every member, since peers dial each other's.
       loadPort = 38780;
+      grpcPort = 50051;
 
       # Rendered inside the probe's double quotes: $slots is filled in per run.
       machineLine = peer: lib.concatStringsSep " " [
@@ -26,7 +27,23 @@
       ];
     in
     {
+      imports = [ inputs.nix-grpc-store.nixosModules.server ];
+
       config = lib.mkIf (buildPool ? ${self}) {
+        # The store over gRPC as well as ssh, for clients that dial grpc://
+        # (triskaidekaphile): one TLS-less HTTP/2 connection carries every
+        # worker-protocol session, where ssh opens a session and a process
+        # per connection; about 20 at once tripped sshd's MaxStartups. Plain
+        # text on purpose: the port is closed on the LAN (only tailscale0 is
+        # a trusted interface), and every tailnet device is ours. Clients are
+        # trusted, since they ship unsigned build inputs, as over ssh-ng.
+        services.nix-grpc-daemon = lib.mkIf buildPool.${self}.grpc {
+          enable = true;
+          listen = "0.0.0.0:${toString grpcPort}";
+          trustClients = true;
+        };
+        port-selector.set-ports.${toString grpcPort} = lib.mkIf buildPool.${self}.grpc "nix_grpc_daemon";
+
         nix.sshServe = {
           enable = true;
           protocol = "ssh-ng";
@@ -40,6 +57,33 @@
           hostNames = [ peer.address ];
           publicKey = peer.hostKey;
         }) peers;
+
+        # A client keeping a member awake while it has builds there reaches it
+        # over ssh, which logind counts as neither a local nor an active
+        # session, so blocking sleep asks for admin auth nobody can type
+        # (allow_any = auth_admin_keep in org.freedesktop.login1.policy).
+        # saturn sat at its login screen with GDM's 15-minute auto-suspend
+        # due and no way for a bench on luna to hold it up. Wheel could
+        # already do this with a password; this drops the prompt for these
+        # two actions only.
+        security.polkit.extraConfig = ''
+          polkit.addRule(function(action, subject) {
+            if ((action.id == "org.freedesktop.login1.inhibit-block-sleep" ||
+                 action.id == "org.freedesktop.login1.inhibit-block-idle") &&
+                subject.isInGroup("wheel")) {
+              return polkit.Result.YES;
+            }
+          });
+        '';
+
+        # A cgroup per build, so the daemon reports each build's CPU time in
+        # its result, to a client over ssh as well. Without it a scheduler
+        # only knows a remote build's wall time, not how many cores it used,
+        # and costs crowding by guesswork. ~0.3 ms a build; a cancelled
+        # build is then killed with cgroup.kill. nix-daemon.service already
+        # has Delegate=yes. (triskaidekaphile docs/research/build-overheads.md)
+        nix.settings.experimental-features = [ "cgroups" ];
+        nix.settings.use-cgroups = true;
 
         # Without distributedBuilds the nixpkgs module forces `builders` to null.
         nix.distributedBuilds = true;

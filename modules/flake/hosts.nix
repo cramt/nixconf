@@ -63,6 +63,11 @@ in
                 type = lib.types.listOf lib.types.str;
                 default = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];
               };
+              grpc = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Also serve the store over nix-grpc-store's gRPC daemon (modules/networking/build-pool.nix), for clients that dial grpc:// instead of ssh-ng://.";
+              };
               # Doubles as the client identity: the daemon (root) authenticates
               # with the host key, so there's no builder keypair to provision.
               hostKey = lib.mkOption {

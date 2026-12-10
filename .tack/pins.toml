@@ -354,3 +354,6 @@ type = "fetch"
 [inputs.iets]
 url = "github:numtide/iets"
 group = "tooling"
+
+[inputs.nix-grpc-store]
+url = "github:Mic92/nix-grpc-store"
