@@ -139,9 +139,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "fenix",
-    "rev": "ede7beb86fc1342d2d268cff54ca39b382058e11",
-    "narHash": "sha256-fsHtWGlzD4cx1wy2cyavo0f1/ZEitjp9VJBNIRedrRw=",
-    "lastModified": 1796752607,
+    "rev": "c7cbd0843bb781ce7dd246241b030e87b2331a54",
+    "narHash": "sha256-sz/IVfFG4pbViSw7UQ07py1tynsW2caK4wpML25m3Uw=",
+    "lastModified": 1796847597,
     "public": true
   },
   "flake-compat": {
@@ -230,9 +230,9 @@
     "type": "github",
     "owner": "numtide",
     "repo": "iets",
-    "rev": "4d3d3385cadc95b4fc9f2409365b84a3e60c6626",
-    "narHash": "sha256-NLPZCUka1hAryMHR9Lo9IrkhjuI8lsJpFh+mQykzMUM=",
-    "lastModified": 1796815962,
+    "rev": "1e5aae36bbc046f0d4086df95aea6ef60da50c3a",
+    "narHash": "sha256-iMJKbyPF03DAGEa2XjKEcKIcf78ra2oQtdpSZrAEUBk=",
+    "lastModified": 1796853652,
     "public": true
   },
   "import-tree": {
@@ -257,9 +257,9 @@
     "type": "github",
     "owner": "numtide",
     "repo": "llm-agents.nix",
-    "rev": "c75f5c2152a177b8cc227a3e57c1b91801c6e059",
-    "narHash": "sha256-D8X7zelYHZVTN+2l/RFe+eOHBYYSGM8Ck//7vs7HU+Q=",
-    "lastModified": 1796814412,
+    "rev": "f46e5c53ed027aa52192272dc151e9666922f3ff",
+    "narHash": "sha256-JjubZlT56sJFzKNVwltl42tHGHgGxnZn20Au5ANEyOY=",
+    "lastModified": 1796842283,
     "public": true
   },
   "m365-copilot-proxy": {
@@ -398,27 +398,27 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "noctalia-shell",
-    "rev": "6465dad5b0eaf93e0c3f7150446a0994469ecdb8",
-    "narHash": "sha256-dQ75iyKGt+UJWJ3raTljJP9Kj4PAt8gslrGn2DnjuoQ=",
-    "lastModified": 1796763623,
+    "rev": "3de8094d7c4f661f37e621e64280766887f91d39",
+    "narHash": "sha256-RBthKsVMFYaEIMI8bhb+If8xn/yqwkOYuZlzLiy2Dxw=",
+    "lastModified": 1796861576,
     "public": true
   },
   "nur": {
     "type": "github",
     "owner": "nix-community",
     "repo": "NUR",
-    "rev": "f6410fa7c197f4d8567802ab229b8cd32624be9a",
-    "narHash": "sha256-oMPuDbimP3rCnm/rfTtBgUNSkLL6FK7Bz48zs3yHHXo=",
-    "lastModified": 1796821216,
+    "rev": "f246255a1960cf511c8362d50b2aae4b9da93627",
+    "narHash": "sha256-Zd+VVfZ6Xx9vsL8f9VRHAH3Ly9ujFrXmHlomh5PA+9k=",
+    "lastModified": 1796871918,
     "public": true
   },
   "nvf": {
     "type": "github",
     "owner": "notashelf",
     "repo": "nvf",
-    "rev": "e5cd00133097e93b73860c6551d836619cdae531",
-    "narHash": "sha256-Z9ejE8Szh3brmVigH9zHZ19QBTs8HHWkqN/BePe2PVc=",
-    "lastModified": 1796764695,
+    "rev": "8ec53a00086e4edc7ac233eaf4c09ca34ead9907",
+    "narHash": "sha256-i81R+TFmC3Nk69m2Kq43Iu73Ukq4WMXnjP1nn76ArDk=",
+    "lastModified": 1796852428,
     "public": true
   },
   "probe-rs-rules": {
@@ -434,9 +434,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "progress-engine",
-    "rev": "a8336ec504b9d48cf6e4d332a44489705d1ad65e",
-    "narHash": "sha256-4bgVNXVFV813C9SQ5iCHc/1cAIm1N8wgu0M8b++WTMI=",
-    "lastModified": 1796820570,
+    "rev": "18d44f8fb7a1de2af9a20073c1c339556716a03f",
+    "narHash": "sha256-RYXQti4vzBnPZ2LKivOyktQBjjBnBQmLJpD4LIUCCS4=",
+    "lastModified": 1796844098,
     "public": true
   },
   "quadlet-nix": {
@@ -483,9 +483,9 @@
     "type": "github",
     "owner": "manic-systems",
     "repo": "tack",
-    "rev": "ddeb38a19587b5054a16ded40305b8984896ba2b",
-    "narHash": "sha256-iadHF9f6yQJQZpzGoK+1jls+yaGDZ/Ob6rpDVsbbH7c=",
-    "lastModified": 1796673811,
+    "rev": "9402a3b42d9638ab71c08a074e4755730ecb7a61",
+    "narHash": "sha256-dxoyn56hF0karF5GHImcaacMRMTEgOBUMczB423ih1U=",
+    "lastModified": 1796864130,
     "public": true
   },
   "terranix": {
@@ -509,9 +509,9 @@
     "type": "git",
     "url": "https://codeberg.org/PierreBorine/vintagestory-nix",
     "ref": "HEAD",
-    "rev": "b789a886eea641bf7d9ec455e722fcef95edaf4a",
-    "narHash": "sha256-Tb+yQptom1ZZLVmIDjXwXy6rflQ1WP+FhLFveQzPXIE=",
-    "lastModified": 1795131994
+    "rev": "f06f48537c2f7660afda44ea27837e550b3d789d",
+    "narHash": "sha256-+8DbcW4fwBohFZ8KkMo+7yczqmSYlS428vKZbtxAJsU=",
+    "lastModified": 1796860742
   },
   "vixen-zed": {
     "type": "github",
@@ -547,9 +547,9 @@
     "type": "github",
     "owner": "0xc000022070",
     "repo": "zen-browser-flake",
-    "rev": "8e7442c057db097f2b405d91f239ba9acef4a0b3",
+    "rev": "b0dbb6b4c5bf1e5b65eb93d76070d3069fead557",
     "narHash": "sha256-MJUrce5yX8crZJeCWriCmWx2KjRMkcW1z0jvgNGBxBU=",
-    "lastModified": 1796783385,
+    "lastModified": 1796851838,
     "public": true
   }
 }
