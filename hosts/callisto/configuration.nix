@@ -18,6 +18,14 @@
     loader.systemd-boot.configurationLimit = 10;
     loader.efi.canTouchEfiVariables = true;
     kernelPackages = pkgs.linuxPackages_latest;
+    # Skylake: the default Retbleed mitigation is IBRS, the expensive one,
+    # and it drags Spectre v2 onto IBRS too. Configure scripts, most of a
+    # typical nixpkgs build, are fork/exec-bound, which is where kernel
+    # entry costs show (Phoronix: the IBRS default at 89% of retbleed=off,
+    # https://www.phoronix.com/review/xeon-skylake-retbleed/4). Off, on a
+    # machine that only builds; Spectre v2 keeps retpolines. `retbleed=stuff`
+    # is the mitigated middle ground if this ever runs anything else.
+    kernelParams = ["retbleed=off" "spectre_v2=retpoline"];
   };
 
   myNixOS = {
