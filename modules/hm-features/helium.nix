@@ -8,9 +8,14 @@ in {
     # behind them, so the launcher writes it in before Helium starts. Helium swapped
     # Chromium's vertical_tabs.enabled for its own layout enum, helium.browser.layout
     # (HeliumLayoutType in chrome/browser/ui/helium/helium_layout_state_controller.h:
-    # 0 classic, 1 compact, 2 vertical, 3 dynamic). Only on a cold start: a running
-    # Helium holds its prefs in memory and writes them all back on exit, over anything
-    # written in the meantime. Collapsed state and width stay the browser's.
+    # 0 classic, 1 compact, 2 vertical, 3 dynamic). On top of that, Helium's zen mode
+    # unpinned, to match Zen's compact mode (modules/hm-features/zen.nix): the sidebar
+    # and toolbar stay hidden until the pointer reaches them. custom_chrome_frame off is
+    # "use system title bar": the flake's wrapper passes WaylandWindowDecorations, so
+    # Chromium otherwise draws its own min/max/close inside niri despite prefer-no-csd.
+    # Only on a cold start: a running Helium holds its prefs in memory and writes them
+    # all back on exit, over anything written in the meantime. Collapsed state and width
+    # stay the browser's.
     launcher = pkgs.writeShellApplication {
       name = "helium";
       runtimeInputs = [ pkgs.jq pkgs.coreutils ];
@@ -24,7 +29,12 @@ in {
           mkdir -p "$dir/Default"
           [ -s "$prefs" ] || echo '{}' > "$prefs"
           tmp=$(mktemp "$prefs.XXXXXX")
-          jq -c '.helium.browser.layout = 2' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
+          jq -c '.helium.browser += {
+              layout: 2,
+              zen_mode: true,
+              zen_mode_sidebar_pinned: false,
+              zen_mode_top_chrome_pinned: false
+            } | .browser.custom_chrome_frame = false' "$prefs" > "$tmp" && mv "$tmp" "$prefs"
         fi
         exec ${helium}/bin/helium "$@"
       '';
