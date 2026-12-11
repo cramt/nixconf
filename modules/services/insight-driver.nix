@@ -119,17 +119,27 @@
     # mid-write) leaves its work uncommitted in the clone, and a fresh batch
     # would adopt that tree without knowing what it was; waking the dead
     # thread keeps its context. Only the newest top-level thread, only a
-    # transient error, at most 3 wakes (runCount), within 6h. T3 Code has no
-    # such retry of its own. The thread lists also feed metrics.prom.
+    # transient error, at most 3 wakes (counted from the wake messages already
+    # in the thread, not runCount: every background-task wake is a run, and a
+    # healthy batch reaches 14-30), within 6h. The error is the show's
+    # top-level `error` (b98 on 2026-12-11 died on SQLITE_BUSY there, with an
+    # ordinary last message, and lay dead two hours). T3 Code has no such retry
+    # of its own. The thread lists also feed metrics.prom.
     wake = pkgs.writeShellApplication {
       name = "insight-driver-wake";
       runtimeInputs = [pkgs.jq pkgs.coreutils renderMetrics];
       text = ''
         for checkout in ${lib.escapeShellArgs (map (p: checkouts.${p}) cfg.products)}; do
-          # The listing fails now and then and passes on the next try (three
-          # misses in two hours on 2026-11-25); a miss just waits for the next tick.
-          threads=$(${t3} thread list --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
-            --project "$checkout" --json) || { echo "thread list failed for $checkout" >&2; continue; }
+          # The listing fails now and then and passes a moment later (31 of 72
+          # ticks on 2026-12-11), so try three times before waiting for the next tick.
+          threads=""
+          for _ in 1 2 3; do
+            threads=$(${t3} thread list --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
+              --project "$checkout" --json) && break
+            threads=""
+            sleep 10
+          done
+          [ -n "$threads" ] || { echo "thread list failed for $checkout" >&2; continue; }
           live=$(jq -r '[.[] | select(.parentThreadId == null)
             | select((.status | IN("preparing", "queued", "starting", "running", "waiting"))
                      or (.pendingBackgroundTasks | length) > 0)] | length' <<<"$threads")
@@ -141,8 +151,10 @@
             | .threadId' <<<"$threads")
           [ -n "$dead" ] || continue
           if ${t3} thread show --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
-               "$dead" --messages 1 --json \
-             | jq -e '.thread.runCount < 4 and (.messages[-1].text // "" | test("Can.t reach the API server|EAI_AGAIN|ECONNRESET|ETIMEDOUT|socket hang up|overloaded_error|API Error: 5[0-9][0-9]"))' >/dev/null; then
+               "$dead" --messages 1000 --json \
+             | jq -e '([.messages[] | select(.role == "user" and (.text | startswith("Your turn died on a transient")))] | length) < 3
+                      and ((.error // "") + " " + (.messages[-1].text // "")
+                           | test("Can.t reach the API server|EAI_AGAIN|ECONNRESET|ETIMEDOUT|socket hang up|overloaded_error|API Error: 5[0-9][0-9]|SQLITE_BUSY"))' >/dev/null; then
             ${t3} thread send --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} "$dead" \
               "Your turn died on a transient API or network error; it's back. Your work is as you left it in the tree. Carry on from where you were." >/dev/null \
               && echo "woke $dead in $checkout"
