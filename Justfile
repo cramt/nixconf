@@ -151,9 +151,9 @@ deploy *names:
       # Each phase to the collector as a gauge; never in the deploy's way.
       report() {
         local builder=$1 ok=$2 attrs
-        attrs=$(jq -nc --arg b "$builder" --arg ok "$ok" --arg n "${#hosts[@]}" \
+        attrs=$(jq -nc --arg b "$builder" --arg ok "$ok" --arg n "${#hosts[@]}" --arg tri "$tri_ok" \
           '[{key: "builder", value: {stringValue: $b}}, {key: "ok", value: {stringValue: $ok}},
-            {key: "hosts", value: {stringValue: $n}}]')
+            {key: "hosts", value: {stringValue: $n}}, {key: "tri_ok", value: {stringValue: $tri}}]')
         jq -nc --argjson a "$attrs" --arg t "$(date +%s%N)" \
           --argjson build "$build_s" --argjson deploy "$deploy_s" '
           {resourceMetrics: [{resource: {attributes: [{key: "service.name", value: {stringValue: "deploy"}}]},
@@ -172,14 +172,18 @@ deploy *names:
         builder=nix
       fi
       t0=$(date +%s.%N)
+      # "false" when tri's build failed and deploy-rs built with nix after
+      # all: such a deploy is neither builder's number
+      tri_ok=-
       if [ "$builder" = tri ]; then
         # The profiles deploy-rs is about to ask for, built first. A failure
         # here isn't the deploy's: deploy-rs builds whatever is still missing.
         echo ">> building ${hosts[*]} with tri" >&2
         profiles=()
         for h in "${hosts[@]}"; do profiles+=(".#deploy.nodes.$h.profiles.system.path"); done
+        tri_ok=true
         TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v "${profiles[@]}" \
-          || echo ">> tri build failed; deploy-rs builds what's missing with nix" >&2
+          || { tri_ok=false; echo ">> tri build failed; deploy-rs builds what's missing with nix" >&2; }
       fi
       t1=$(date +%s.%N)
       ok=true
