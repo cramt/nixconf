@@ -187,7 +187,18 @@ deploy *names:
       fi
       t1=$(date +%s.%N)
       ok=true
-      nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
+      # deploy-rs evaluates every host again with nix, 20 s a host here; with
+      # tri, iets does that evaluation (tri as `nix`, _build-pool/tri.sh)
+      shim=()
+      if [ "$builder" = tri ]; then
+        shimdir=$(mktemp -d)
+        ln -s "$(command -v tri)" "$shimdir/nix"
+        # a tri from before its nix mode would fail deploy-rs outright
+        if TRI_REAL_NIX="$(command -v nix)" "$shimdir/nix" --version >/dev/null 2>&1; then
+          shim=(env TRI_REAL_NIX="$(command -v nix)" PATH="$shimdir:$PATH")
+        fi
+      fi
+      "${shim[@]}" nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
         --fallback --max-jobs "$jobs" --cores {{cores}} || { failed+=("hosts"); ok=false; }
       t2=$(date +%s.%N)
       build_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')
