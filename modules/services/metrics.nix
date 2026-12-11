@@ -7,8 +7,10 @@
 # port on a laptop that roams onto untrusted wifi is not on, so nothing is
 # scraped across the network: exporters bind to loopback, each host runs
 # prometheus in *agent* mode against its own loopback, and the agent
-# remote_writes out to caddy over HTTPS. That's outbound-only, so NAT and
-# firewalls stop mattering and the fleet keeps reporting from anywhere.
+# remote_writes out to the server over the tailnet. That's outbound-only, so
+# NAT and firewalls stop mattering and the fleet keeps reporting from anywhere.
+# The tailnet is the credential: the write path answers tailnet addresses only
+# (myNixOS.tailnet-https), and every node on it is Alex's.
 #
 # The cost of push is that "was this machine on" is no longer the `up` series --
 # every agent scrapes itself, so up==1 whenever it reports at all. Absence *is*
@@ -34,9 +36,13 @@
 
     runAgent = cfg.exporter.enable && !cfg.server.enable;
 
+    # Fixed rather than port-selector's: agents build the URL from their own
+    # config, which can't read the server's port assignments.
+    pushPort = 9443;
+
     # Apps that speak OpenTelemetry push to their own host's prometheus over
-    # loopback, so they never hold the remote_write credential; agent mode
-    # takes OTLP too and forwards it like any scraped sample.
+    # loopback; agent mode takes OTLP too and forwards it like any scraped
+    # sample.
     otlpFlag = "--web.enable-otlp-receiver";
 
     # Every agent scrapes 127.0.0.1, so without pinning `instance` here every
@@ -115,12 +121,18 @@
       };
       server = {
         enable = lib.mkEnableOption "myNixOS.services.metrics.server";
-        subdomain = lib.mkOption {
+        host = lib.mkOption {
           type = lib.types.str;
-          default = "metrics";
+          default = "luna";
+          description = "Host every agent remote_writes to over the tailnet.";
+        };
+        pushAuthority = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = "${cfg.server.host}.${site.tailnet_domain}:${toString pushPort}";
           description = ''
-            Caddy vhost the agents push to. Gets its A record from
-            caddy.subdomains.
+            host:port the agents write to, which is also the `host` label
+            caddy's per-vhost metrics give that traffic.
           '';
         };
         dataDir = lib.mkOption {
@@ -163,24 +175,6 @@
             Hard cap on the TSDB. Whichever of this and retentionTime bites
             first wins.
           '';
-        };
-        auth = {
-          username = lib.mkOption {
-            type = lib.types.str;
-            default = "admin";
-            description = ''
-              Basic-auth user the agents push as, and the name typed into the
-              browser prompt in front of prometheus.
-            '';
-          };
-          hashedPassword = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = ''
-              bcrypt hash of the push password, from `caddy hash-password`. A
-              hash, not a secret, so it can live in the store -- the password itself comes from op-secrets on each agent.
-            '';
-          };
         };
       };
     };
@@ -253,12 +247,6 @@
       })
 
       (lib.mkIf runAgent {
-        myNixOS.secrets.metricsRemoteWritePassword = {
-          reference = "op://Homelab/Metrics/remoteWritePassword";
-          services = ["prometheus"];
-          owner = "prometheus";
-          group = "prometheus";
-        };
         services.prometheus = {
           enable = true;
           enableAgentMode = true;
@@ -273,35 +261,23 @@
             ]
             ++ serviceJobs;
           remoteWrite = [
-            {
-              url = "https://${cfg.server.subdomain}.${site.domain}/api/v1/write";
-              basic_auth = {
-                username = cfg.server.auth.username;
-                # password_file, not password: keeps the credential out of the
-                # world-readable nix store.
-                password_file = config.myNixOS.secrets.metricsRemoteWritePassword.path;
-              };
-            }
+            {url = "https://${cfg.server.pushAuthority}/api/v1/write";}
           ];
         };
       })
 
       (lib.mkIf cfg.server.enable {
-        # A required credential belongs in an assertion, not a placeholder
-        # string: an invalid bcrypt hash would let caddy start and then reject
-        # every agent, which looks like a network fault rather than a missing
-        # secret.
         assertions = [
           {
-            assertion = cfg.server.auth.hashedPassword != null;
-            message = "myNixOS.services.metrics.server.auth.hashedPassword is unset; generate one with `caddy hash-password` (the agents authenticate against it).";
+            assertion = cfg.server.host == hostName;
+            message = "myNixOS.services.metrics.server is enabled on ${hostName}, but server.host sends every agent to ${cfg.server.host}.";
           }
         ];
 
         services.prometheus = {
           enable = true;
           port = ports.prometheus;
-          # Caddy is the only thing that talks to it, and caddy is local.
+          # Caddy's tailnet vhost is the only way in from off-host.
           listenAddress = "127.0.0.1";
           globalConfig.scrape_interval = cfg.server.scrapeInterval;
           retentionTime = cfg.server.retentionTime;
@@ -344,17 +320,11 @@
           };
         };
 
-        # Withheld until the credential exists, so the assertion above is what
-        # surfaces rather than a type error deep in the Caddyfile builder.
-        myNixOS.services.caddy.serviceMap = lib.optionalAttrs (cfg.server.auth.hashedPassword != null) {
-          ${cfg.server.subdomain} = {
-            port = ports.prometheus;
-            basic-auth = {
-              username = cfg.server.auth.username;
-              hashed-password = cfg.server.auth.hashedPassword;
-            };
-          };
-        };
+        # The agents' write path, and prometheus' UI for anyone on the tailnet.
+        port-selector.set-ports.${toString pushPort} = "metrics-push";
+        myNixOS.tailnet-https.ports.${toString pushPort} = ''
+          reverse_proxy localhost:${toString ports.prometheus}
+        '';
       })
     ];
   };

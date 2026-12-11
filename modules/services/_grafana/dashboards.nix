@@ -4,6 +4,8 @@
 {
   lib,
   domain,
+  # myNixOS.services.metrics.server.pushAuthority
+  metricsPush,
   # insight-driver's options: the quota thresholds its tasks are scheduled on.
   gate,
 }: let
@@ -207,8 +209,12 @@
   physicalNic = ''device!~"lo|veth.*|docker.*|br-.*|virbr.*|tailscale.*|wg.*"'';
   # Bind mounts and subvolumes of one device otherwise each show up as a row.
   realFs = ''fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.*|vfat|nsfs", mountpoint!~"/nix/store|/var/lib/.*"'';
-  # remote_write from every agent lands here, so it dwarfs real traffic.
-  realVhost = ''host!="metrics.${domain}"'';
+  # remote_write from every agent lands on the push vhost, so it dwarfs real
+  # traffic. metrics.<domain> was that vhost before the push moved to the
+  # tailnet, and stays excluded for the history.
+  # Backslashes doubled again: a PromQL string literal unescapes once more.
+  promRegex = s: lib.replaceStrings ["\\"] ["\\\\"] (lib.escapeRegex s);
+  realVhost = ''host!~"${promRegex "metrics.${domain}"}|${promRegex metricsPush}"'';
 
   # One query over every GPU vendor, each series labelled `gpu`: nvidia from
   # nvidia_gpu_exporter, amdgpu from node_exporter's drm and hwmon collectors,
