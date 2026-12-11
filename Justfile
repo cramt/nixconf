@@ -12,6 +12,14 @@ add_foundry_zips:
 jobs := ""
 cores := "2"
 
+# What builds the hosts' closures before deploy-rs activates them. `tri`:
+# iets evaluates and triskaidekaphile builds across the build pool while it
+# evaluates (`tri build`, modules/networking/build-pool.nix), so deploy-rs
+# finds everything built. `nix`: deploy-rs builds with nix and its build
+# hook, as before. Each deploy reports its phases to the local OTLP collector
+# (Prometheus: deploy_duration_seconds{builder,phase}), so the two compare.
+builder := "tri"
+
 # Run the deploy from another host: `just on=luna deploy` ships the flake to
 # luna and runs the deploy there, so luna builds and pushes closures out. Spares
 # the machine you're on the CPU, and the uplink when luna is a target anyway.
@@ -81,7 +89,7 @@ deploy *names:
       # PATH on a server has none.
       tty=(); if [ -t 0 ] && [ -t 1 ]; then tty=(-t); fi
       exec ssh -A "${tty[@]}" "root@$addr" "cd $src && nix shell -f $(just _nixpkgs) just git --command \
-        just on= jobs={{jobs}} cores={{cores}} deploy ${rest[*]}"
+        just on= jobs={{jobs}} cores={{cores}} builder={{builder}} deploy ${rest[*]}"
     fi
 
     # Deploying the host you're on: activation restarts units, and whatever ran
@@ -102,7 +110,7 @@ deploy *names:
       rc=0
       systemd-run --user --quiet --wait --collect --same-dir --unit="$unit" \
         -E PATH="$PATH" -E JUST_DEPLOY_DETACHED=1 ${SSH_AUTH_SOCK:+-E SSH_AUTH_SOCK} \
-        just on= jobs={{jobs}} cores={{cores}} deploy "${rest[@]}" || rc=$?
+        just on= jobs={{jobs}} cores={{cores}} builder={{builder}} deploy "${rest[@]}" || rc=$?
       sleep 1; kill "$follow" 2>/dev/null || true
       exit "$rc"
     fi
@@ -140,8 +148,47 @@ deploy *names:
       # host (stylix's palette IFD builds included) just to schema-check the
       # deploy attrset, which costs minutes on luna and which the deploy itself
       # would fail on anyway. A manual `nix flake check` still runs it.
+      # Each phase to the collector as a gauge; never in the deploy's way.
+      report() {
+        local builder=$1 ok=$2 attrs
+        attrs=$(jq -nc --arg b "$builder" --arg ok "$ok" --arg n "${#hosts[@]}" \
+          '[{key: "builder", value: {stringValue: $b}}, {key: "ok", value: {stringValue: $ok}},
+            {key: "hosts", value: {stringValue: $n}}]')
+        jq -nc --argjson a "$attrs" --arg t "$(date +%s%N)" \
+          --argjson build "$build_s" --argjson deploy "$deploy_s" '
+          {resourceMetrics: [{resource: {attributes: [{key: "service.name", value: {stringValue: "deploy"}}]},
+            scopeMetrics: [{scope: {name: "just deploy"}, metrics: [{name: "deploy.duration", unit: "s",
+              gauge: {dataPoints: [
+                {attributes: ($a + [{key: "phase", value: {stringValue: "build"}}]), timeUnixNano: $t, asDouble: $build},
+                {attributes: ($a + [{key: "phase", value: {stringValue: "deploy-rs"}}]), timeUnixNano: $t, asDouble: $deploy},
+                {attributes: ($a + [{key: "phase", value: {stringValue: "total"}}]), timeUnixNano: $t, asDouble: ($build + $deploy)}
+              ]}}]}]}]}' \
+          | curl -s -m 3 -o /dev/null -H 'Content-Type: application/json' --data-binary @- \
+              "${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}/v1/metrics" || true
+      }
+      builder={{builder}}
+      if [ "$builder" = tri ] && ! command -v tri >/dev/null; then
+        echo ">> no tri here (not a build pool member): deploy-rs builds with nix" >&2
+        builder=nix
+      fi
+      t0=$(date +%s.%N)
+      if [ "$builder" = tri ]; then
+        # The profiles deploy-rs is about to ask for, built first. A failure
+        # here isn't the deploy's: deploy-rs builds whatever is still missing.
+        echo ">> building ${hosts[*]} with tri" >&2
+        profiles=()
+        for h in "${hosts[@]}"; do profiles+=(".#deploy.nodes.$h.profiles.system.path"); done
+        TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v "${profiles[@]}" \
+          || echo ">> tri build failed; deploy-rs builds what's missing with nix" >&2
+      fi
+      t1=$(date +%s.%N)
+      ok=true
       nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
-        --fallback --max-jobs "$jobs" --cores {{cores}} || failed+=("hosts")
+        --fallback --max-jobs "$jobs" --cores {{cores}} || { failed+=("hosts"); ok=false; }
+      t2=$(date +%s.%N)
+      build_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')
+      deploy_s=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", b - a }')
+      report "$builder" "$ok"
     fi
 
     # After the hosts, whatever happened to them: a phone doesn't depend on any.
