@@ -67,9 +67,11 @@ in {
     pkgs.ghostty.terminfo
     (pkgs.writeShellApplication {
       name = "t3code-userdata-to-ssd";
-      runtimeInputs = [pkgs.rsync pkgs.util-linux pkgs.systemd];
+      runtimeInputs = [pkgs.coreutils pkgs.rsync pkgs.util-linux pkgs.systemd];
       text = ''
-        [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+        # Run it outside t3code's cgroup, or stopping the server kills it:
+        #   sudo systemd-run --unit=t3code-userdata-migrate -p Type=oneshot t3code-userdata-to-ssd
+        [ "$(id -u)" = 0 ] || { echo "run as root (see comment in nixconf)" >&2; exit 1; }
         src=/home/cramt/.t3/userdata dst=${t3UserdataSsd}
         if mountpoint -q "$src"; then echo "already on the SSD"; exit 0; fi
         systemctl --user -M cramt@ stop t3code
