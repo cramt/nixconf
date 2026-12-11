@@ -27,9 +27,39 @@
       ];
     in
     {
-      imports = [ inputs.nix-grpc-store.nixosModules.server ];
+      imports = [
+        inputs.nix-grpc-store.nixosModules.server
+        inputs.triskaidekaphile.nixosModules.default
+      ];
 
       config = lib.mkIf (buildPool ? ${self}) {
+        # triskaidekaphile with the rest of the pool as its machines, so a
+        # plain `triskaidekaphile build DRV` places each build on whichever
+        # member will finish it first. Home is this machine's own daemon; a
+        # peer is reached over grpc where it serves it, else ssh-ng as the
+        # user running it (a trusted user everywhere, modules/base); a desktop
+        # (builder.spare) only lends what its owner leaves idle.
+        # iets with the derivation feed comes as `iets-feed`, beside the
+        # `iets` the dev bundle installs, so `iets-feed eval-jobs … |
+        # triskaidekaphile stream` builds while it evaluates.
+        programs.triskaidekaphile =
+          let
+            url = peer:
+              if peer.grpc
+              then "grpc://${peer.address}:${toString grpcPort}?insecure=1"
+              else "ssh-ng://${peer.address}";
+            iets = inputs.iets-feed.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          in
+          {
+            enable = true;
+            stores = [ "daemon" ] ++ lib.mapAttrsToList (_: url) (lib.filterAttrs (_: p: !p.spare) peers);
+            spares = lib.mapAttrsToList (_: url) (lib.filterAttrs (_: p: p.spare) peers);
+            evaluator = pkgs.runCommand "iets-feed" { } ''
+              mkdir -p $out/bin
+              ln -s ${lib.getExe' iets "iets"} $out/bin/iets-feed
+            '';
+          };
+
         # The store over gRPC as well as ssh, for clients that dial grpc://
         # (triskaidekaphile): one TLS-less HTTP/2 connection carries every
         # worker-protocol session, where ssh opens a session and a process

@@ -357,3 +357,15 @@ group = "tooling"
 
 [inputs.nix-grpc-store]
 url = "github:Mic92/nix-grpc-store"
+
+# triskaidekaphile: the build scheduler (programs.triskaidekaphile in
+# modules/networking/build-pool.nix). Tracks main: it is ours and moving.
+[inputs.triskaidekaphile]
+url = "github:solemn-simulacrum/triskaidekaphile"
+
+# iets with the derivation feed (IETS_DRV_FEED), so triskaidekaphile stream
+# builds while iets evaluates. Our fork's drv-feed branch, not upstream yet:
+# held back on purpose until the evaluator/scheduler protocol settles (no PR
+# opened). Drop for `iets` once numtide/iets has a feed.
+[inputs.iets-feed]
+url = "github:solemn-simulacrum/iets/drv-feed"

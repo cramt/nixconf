@@ -63,6 +63,11 @@ in
                 type = lib.types.listOf lib.types.str;
                 default = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];
               };
+              spare = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Someone's desktop: triskaidekaphile lends it only what its owner leaves idle (a spare, not a store), and its owner can stop builds there with `triskaidekaphile nah`.";
+              };
               grpc = lib.mkOption {
                 type = lib.types.bool;
                 default = false;
