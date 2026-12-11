@@ -530,9 +530,9 @@
     "type": "github",
     "owner": "solemn-simulacrum",
     "repo": "triskaidekaphile",
-    "rev": "6220e26a5d4e51ab4da2c8dbea99d033146d9c6c",
-    "narHash": "sha256-0ZyEK+mPDrLdYLaJT4xl3BORbBi9oMr5UACleT6o+RE=",
-    "lastModified": 1797030954,
+    "rev": "cd90433bc91ddad862f06fdc24ec32da2ec35bc4",
+    "narHash": "sha256-ackUaz5B8Ig1UXeLr1Kwm6MsuFMdLaGa6STQejrfI00=",
+    "lastModified": 1797032778,
     "public": true
   },
   "vintagestory-nix": {
