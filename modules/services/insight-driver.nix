@@ -119,17 +119,50 @@
     # mid-write) leaves its work uncommitted in the clone, and a fresh batch
     # would adopt that tree without knowing what it was; waking the dead
     # thread keeps its context. Only the newest top-level thread, only a
-    # transient error, at most 3 wakes (runCount), within 6h. T3 Code has no
-    # such retry of its own. The thread lists also feed metrics.prom.
+    # transient error, at most 3 wakes (counted from the wake messages already
+    # in the thread, not runCount: every background-task wake is a run, and a
+    # healthy batch reaches 14-30), within 6h. The error is the show's
+    # top-level `error` (b98 on 2026-12-11 died on SQLITE_BUSY there, with an
+    # ordinary last message, and lay dead two hours). T3 Code has no such retry
+    # of its own. The thread lists also feed metrics.prom.
+    #
+    # Every `t3 thread` call opens statev2.sqlite itself, server or not: it
+    # mints its MCP session as a row there, and builds that storage layer
+    # (migrations "as owner" included) before it checks for a live server. So
+    # it never runs while t3code.service is down. On 2026-12-11 the listing
+    # retries kept rewriting -wal/-shm during t3code-userdata-to-ssd's
+    # stop-and-copy, failed its rsync twice (exit 24), and kept the server
+    # down ~45 min. Drop the gate once `t3 thread` checks for the server before
+    # it opens the DB.
     wake = pkgs.writeShellApplication {
       name = "insight-driver-wake";
-      runtimeInputs = [pkgs.jq pkgs.coreutils renderMetrics];
+      runtimeInputs = [pkgs.jq pkgs.coreutils pkgs.systemd renderMetrics];
       text = ''
+        # Called on its own before each t3, never inside $(...) or a pipe,
+        # where exit would only leave the subshell.
+        server_up() {
+          systemctl --user is-active --quiet t3code.service && return
+          echo "t3code.service is not active; leaving its DB alone" >&2
+          exit 0
+        }
         for checkout in ${lib.escapeShellArgs (map (p: checkouts.${p}) cfg.products)}; do
-          # The listing fails now and then and passes on the next try (three
-          # misses in two hours on 2026-11-25); a miss just waits for the next tick.
-          threads=$(${t3} thread list --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
-            --project "$checkout" --json) || { echo "thread list failed for $checkout" >&2; continue; }
+          # The listing fails now and then and passes a moment later (31 of 72
+          # ticks on 2026-12-11, with the DB on /pool's HDD at ~50% IO pressure
+          # and the server logging "database is locked"), so try three times
+          # before waiting for the next tick. With --json the CLI logs to
+          # stdout, so a failed try's stdout is its error.
+          threads=""
+          for _ in 1 2 3; do
+            server_up
+            if out=$(${t3} thread list --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
+                 --project "$checkout" --json); then
+              threads=$out
+              break
+            fi
+            printf '%s\n' "$out" | tail -n 5 >&2
+            sleep 10
+          done
+          [ -n "$threads" ] || { echo "thread list failed for $checkout" >&2; continue; }
           live=$(jq -r '[.[] | select(.parentThreadId == null)
             | select((.status | IN("preparing", "queued", "starting", "running", "waiting"))
                      or (.pendingBackgroundTasks | length) > 0)] | length' <<<"$threads")
@@ -140,9 +173,13 @@
                      and $now - (.updatedAt | sub("\\.[0-9]+Z$"; "Z") | fromdate) < 21600)
             | .threadId' <<<"$threads")
           [ -n "$dead" ] || continue
+          server_up
           if ${t3} thread show --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} \
-               "$dead" --messages 1 --json \
-             | jq -e '.thread.runCount < 4 and (.messages[-1].text // "" | test("Can.t reach the API server|EAI_AGAIN|ECONNRESET|ETIMEDOUT|socket hang up|overloaded_error|API Error: 5[0-9][0-9]"))' >/dev/null; then
+               "$dead" --messages 1000 --json \
+             | jq -e '([.messages[] | select(.role == "user" and (.text | startswith("Your turn died on a transient")))] | length) < 3
+                      and ((.error // "") + " " + (.messages[-1].text // "")
+                           | test("Can.t reach the API server|EAI_AGAIN|ECONNRESET|ETIMEDOUT|socket hang up|overloaded_error|API Error: 5[0-9][0-9]|SQLITE_BUSY"))' >/dev/null; then
+            server_up
             ${t3} thread send --base-dir ${lib.escapeShellArg config.services.t3code.dataDir} "$dead" \
               "Your turn died on a transient API or network error; it's back. Your work is as you left it in the tree. Carry on from where you were." >/dev/null \
               && echo "woke $dead in $checkout"
@@ -271,6 +308,10 @@
 
       systemd.user.services.insight-driver-wake = {
         description = "Wake an insight batch that died on a transient error, and render its metrics";
+        # Stopping the server stops a run mid-retry too, so nothing touches
+        # the DB between the stop and whatever the stop was for.
+        partOf = ["t3code.service"];
+        after = ["t3code.service"];
         unitConfig.ConditionUser = config.services.t3code.user;
         serviceConfig = {
           Type = "oneshot";

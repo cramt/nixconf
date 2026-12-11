@@ -4,7 +4,9 @@
   pkgs,
   lib,
   ...
-}: {
+}: let
+  t3UserdataSsd = "/home/cramt/.local/state/t3code-userdata";
+in {
   imports = [
     inputs.disko.nixosModules.default
     (import ./disko.nix {device = "/dev/disk/by-id/ata-Samsung_SSD_850_EVO_250GB_S2R4NB0J105220R";})
@@ -41,6 +43,49 @@
     options = ["bind"];
     depends = ["/pool"];
   };
+
+  # ...but the server's database stays on the SSD. On /pool (a 7200rpm HDD,
+  # btrfs CoW, shared with cargo builds) statev2.sqlite saw 25s average / 148s
+  # worst thread-snapshot reads under ~50% IO pressure, so phones sat on
+  # "Syncing messages" and gave up before the read finished. Mounted only once
+  # the migration copied the DB in: activating over a live server would split
+  # its writes from what the next start reads, and mounting an empty dir would
+  # boot a blank install. Migration: `t3code-userdata-to-ssd`.
+  systemd.mounts = [
+    {
+      what = t3UserdataSsd;
+      where = "/home/cramt/.t3/userdata";
+      type = "none";
+      options = "bind";
+      requires = ["home-cramt-.t3.mount"];
+      after = ["home-cramt-.t3.mount"];
+      wantedBy = ["local-fs.target"];
+      unitConfig.ConditionPathExists = "${t3UserdataSsd}/statev2.sqlite";
+    }
+  ];
+  environment.systemPackages = [
+    pkgs.ghostty.terminfo
+    (pkgs.writeShellApplication {
+      name = "t3code-userdata-to-ssd";
+      runtimeInputs = [pkgs.coreutils pkgs.rsync pkgs.util-linux pkgs.systemd];
+      text = ''
+        # Run it outside t3code's cgroup, or stopping the server kills it:
+        #   sudo systemd-run --unit=t3code-userdata-migrate -p Type=oneshot t3code-userdata-to-ssd
+        [ "$(id -u)" = 0 ] || { echo "run as root (see comment in nixconf)" >&2; exit 1; }
+        src=/home/cramt/.t3/userdata dst=${t3UserdataSsd}
+        if mountpoint -q "$src"; then echo "already on the SSD"; exit 0; fi
+        systemctl --user -M cramt@ stop t3code
+        # Copy beside, then rename: the mount's condition file only appears once complete.
+        rsync -aHAX --delete --info=progress2 "$src/" "$dst.partial/"
+        rm -rf "$dst"
+        mv "$dst.partial" "$dst"
+        systemctl start home-cramt-.t3-userdata.mount
+        mountpoint -q "$src"
+        systemctl --user -M cramt@ start t3code
+        echo "done; the HDD copy stays under /pool/t3code/userdata until you delete it"
+      '';
+    })
+  ];
 
   # Stock (vanilla mainline) kernel, not zen or another patch set: zen's patches
   # panicked every boot on 7.3.4-zen1 (a duplicated worker->task deref in
@@ -236,9 +281,6 @@
   };
   # Otherwise a late /pool mount sends builds to the bare mountpoint on /.
   systemd.services.nix-daemon.unitConfig.RequiresMountsFor = ["/pool"];
-  environment.systemPackages = [
-    pkgs.ghostty.terminfo
-  ];
 
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
@@ -279,6 +321,14 @@
   # sqlite; journald's default (10% of the fs) let it reach 3.9G while the
   # disk sat at 98%.
   services.journald.settings.Journal.SystemMaxUse = "1G";
+  # The same SSD (a Samsung 850 EVO, 85% full) takes every substituted
+  # path, and GC frees gigabytes at a time. Untrimmed, the drive cleans up
+  # under the next writes: a fleet update (9 GiB unpacked) took ~350 s at
+  # 34-88 ms per write, and 57-68 s with a trim first (triskaidekaphile
+  # bench update-8 against update-9, 2026-12-11; the first trim released
+  # 43 GiB a weekly timer had left). ext4 skips block groups trimmed since,
+  # so an hourly run only touches what was freed in the hour.
+  services.fstrim.interval = "hourly";
   # networking.firewall.allowedUDPPorts = [ ... ];
   # Or disable the firewall altogether.
   # networking.firewall.enable = false;

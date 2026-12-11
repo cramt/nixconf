@@ -15,6 +15,9 @@
     noctaliaMsg = key: cmd:
       spawn key "${config.myHomeManager.noctalia.cli} msg ${cmd}";
     input = config.myHomeManager.cosmic.input;
+    # Only a declared refresh rate gives the mode holder something to hold;
+    # mars lists its monitors without one.
+    heldMonitors = lib.filter (m: m.refresh_rate != null) config.myHomeManager.monitors;
   in {
     options.myHomeManager.cosmic.enable = lib.mkEnableOption "myHomeManager.cosmic";
     # Plain values under cosmic-comp's names, so the RON below and
@@ -190,7 +193,7 @@
       # every 15 s and put back what myHomeManager.monitors declares. A Sunshine
       # stream switches the mode on purpose and marks it with sunshine-display-mode
       # (hosts/saturn/sunshine.nix); leave the output alone while that file exists.
-      systemd.user.services.cosmic-display-modes = lib.mkIf (config.myHomeManager.monitors != [ ]) {
+      systemd.user.services.cosmic-display-modes = lib.mkIf (heldMonitors != [ ]) {
         Unit = {
           Description = "Hold COSMIC outputs at the modes in myHomeManager.monitors";
           PartOf = [ "graphical-session.target" ];
@@ -203,7 +206,7 @@
             runtimeInputs = [ pkgs.cosmic-randr pkgs.gawk pkgs.coreutils ];
             text = ''
               want() {
-                ${lib.concatMapStrings (m: lib.optionalString (m.refresh_rate != null) ''
+                ${lib.concatMapStrings (m: ''
                   echo ${lib.escapeShellArgs [
                     m.port
                     (toString m.res.width)
@@ -211,7 +214,7 @@
                     (toString (builtins.floor (m.refresh_rate * 1000 + 0.5)))
                     (toString m.refresh_rate)
                   ]}
-                '') config.myHomeManager.monitors}
+                '') heldMonitors}
               }
               while true; do
                 if [[ ! -s "''${XDG_RUNTIME_DIR:?}/sunshine-display-mode" ]] \

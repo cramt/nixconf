@@ -18,6 +18,7 @@
     "home-manager": "github:nix-community/home-manager",
     "hyprshell": "github:H3rmt/hyprshell",
     "iets": "github:numtide/iets",
+    "iets-feed": "github:solemn-simulacrum/iets/drv-feed",
     "import-tree": "github:vic/import-tree",
     "jellarr": "github:cramt/jellarr",
     "llm-agents": "github:numtide/llm-agents.nix",
@@ -45,6 +46,7 @@
     "stylix": "github:nix-community/stylix",
     "tack": "github:manic-systems/tack",
     "terranix": "github:cramt/terranix/provider-schemas",
+    "triskaidekaphile": "github:solemn-simulacrum/triskaidekaphile",
     "vintagestory-nix": "git+https://codeberg.org/PierreBorine/vintagestory-nix",
     "vixen-zed": "github:bearcove/vixen-zed",
     "winapps": "github:winapps-org/winapps",
@@ -234,6 +236,15 @@
     "rev": "1e5aae36bbc046f0d4086df95aea6ef60da50c3a",
     "narHash": "sha256-iMJKbyPF03DAGEa2XjKEcKIcf78ra2oQtdpSZrAEUBk=",
     "lastModified": 1796853652,
+    "public": true
+  },
+  "iets-feed": {
+    "type": "github",
+    "owner": "solemn-simulacrum",
+    "repo": "iets",
+    "rev": "b77a2113947e5870bd0e408d2e0c9df363e7a321",
+    "narHash": "sha256-fKj9qxtMNX61pIf9sH2plCKfZSd1l5gQ8Kx5ZN1sRb4=",
+    "lastModified": 1796960248,
     "public": true
   },
   "import-tree": {
@@ -514,6 +525,15 @@
     "rev": "b7b56d3c8833016c650ca542b1230e6130299741",
     "narHash": "sha256-/C0FK2Fwq0aWE/GADYyYbAIdQeGfYBbWMin3tfks1NA=",
     "lastModified": 1795615686
+  },
+  "triskaidekaphile": {
+    "type": "github",
+    "owner": "solemn-simulacrum",
+    "repo": "triskaidekaphile",
+    "rev": "daaa930268f2214d358d42075477ad8c8fd432e3",
+    "narHash": "sha256-x2exR25bCxsvfRI6n0/0FrV95fmNu7MABkN0+zx0lwQ=",
+    "lastModified": 1796986866,
+    "public": true
   },
   "vintagestory-nix": {
     "type": "git",
