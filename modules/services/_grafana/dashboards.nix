@@ -581,13 +581,13 @@ in {
           description = "The whole `just deploy` after the reachability probe: tri's build, then deploy-rs's evaluation, copy and activation.";
           unit = "s";
           fieldConfig = points;
-          queries = [{expr = once ''deploy_duration_seconds{phase="total", builder!="selftest"}''; legend = "{{builder}} {{instance}}";}];
+          queries = [{expr = once ''deploy_duration_seconds{phase="total", builder!="selftest", tri_ok!="false"}''; legend = "{{builder}} {{instance}}";}];
         })
         (timeseries {
           title = "Deploy phases";
           unit = "s";
           fieldConfig = points;
-          queries = [{expr = once ''deploy_duration_seconds{phase!="total", builder!="selftest"}''; legend = "{{builder}} {{phase}}";}];
+          queries = [{expr = once ''deploy_duration_seconds{phase!="total", builder!="selftest", tri_ok!="false"}''; legend = "{{builder}} {{phase}}";}];
         })
         (timeseries {
           title = "Run time";
