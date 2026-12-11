@@ -321,6 +321,14 @@ in {
   # sqlite; journald's default (10% of the fs) let it reach 3.9G while the
   # disk sat at 98%.
   services.journald.settings.Journal.SystemMaxUse = "1G";
+  # The same SSD (a Samsung 850 EVO, 85% full) takes every substituted
+  # path, and GC frees gigabytes at a time. Untrimmed, the drive cleans up
+  # under the next writes: a fleet update (9 GiB unpacked) took ~350 s at
+  # 34-88 ms per write, and 57-68 s with a trim first (triskaidekaphile
+  # bench update-8 against update-9, 2026-12-11; the first trim released
+  # 43 GiB a weekly timer had left). ext4 skips block groups trimmed since,
+  # so an hourly run only touches what was freed in the hour.
+  services.fstrim.interval = "hourly";
   # networking.firewall.allowedUDPPorts = [ ... ];
   # Or disable the firewall altogether.
   # networking.firewall.enable = false;
