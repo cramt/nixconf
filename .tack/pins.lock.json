@@ -358,6 +358,19 @@
     "narHash": "sha256-HB2kYCdgEQXPWHeJdBFsFGP/9HPs85H8c50cIILSI4E=",
     "lastModified": 1796414828,
     "public": true,
+    "patched": {
+      "path": "/nix/store/hw07s6w3f9jb25jg65vxva5lbx1hn39j-source",
+      "narHash": "sha256-q4HSU4NyceomSFfoBSUMLgaxyMK+oMdOrxLImHXLj70=",
+      "lastModified": 1796414828,
+      "patches": [
+        {
+          "source": "patches/nix-src/build-result-memory-io.patch",
+          "file": "patches/nix-src/build-result-memory-io.patch",
+          "sha256": "24ce965d257fd839aa75536aead5418d10042ea886680500baf18e29002601b8"
+        }
+      ],
+      "diff": "e434517be8ef5934eaff697cc1ee42b4c37f343063e04ed69738d432bf32e5d7"
+    },
     "tag": "v3.24.5",
     "version": "3.24.5"
   },

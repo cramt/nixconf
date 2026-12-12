@@ -45,6 +45,16 @@ url = "github:DeterminateSystems/nix-src"
 group = "tooling"
 tag = "v{version}"
 exclude_follow = ["nixpkgs"]
+# A build's cgroup memory.peak and io.stat go into its BuildResult, and so into
+# the nix.build.result the daemon logs, which is how triskaidekaphile learns
+# each remote build's memory and disk (it already reads cpu from there). Nix
+# reads only cpu.stat before it removes the cgroup. Wire formats unchanged.
+# Upstream: not filed yet; the PR (and the related trampoline-goal issue) is
+# drafted in .tack/patches/nix-src/UPSTREAM.md, target
+# https://github.com/DeterminateSystems/nix-src/pulls
+# Remove when the nix-src release pinned here has memoryPeak and blockIo in
+# BuildResult (tack update then fails to apply the patch, which says so).
+patches = ["patches/nix-src/build-result-memory-io.patch"]
 
 # Felix: Alex's soft fork of Lix, nix.package on venus (armv7l), which nix-src
 # doesn't build for. Frozen so `tack update` never bumps it:
