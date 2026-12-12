@@ -124,6 +124,23 @@
         nix.settings.experimental-features = [ "cgroups" ];
         nix.settings.use-cgroups = true;
 
+        # A build dir in RAM, which triskaidekaphile gives a build only when
+        # its history says the scratch tree fits with room to spare, and
+        # otherwise not (it finds this path when it describes the machine).
+        # Under load, luna's configure-heavy builds ran ~2.4x faster with it
+        # (bench set ram1). Nix's own build-dir stays where each host has it:
+        # the Windows ISO needs ~25G of scratch. A tmpfs of its own, not
+        # /run, so a build that fills it fails alone (triskaidekaphile then
+        # builds it again on disk) and takes nothing else in /run with it.
+        # A quarter of RAM, since no member has swap and tmpfs pages can't
+        # be reclaimed. 0755: Nix refuses a build-dir under anything
+        # world-writable, and tmpfs defaults to 1777.
+        fileSystems."/nix/var/nix/builds-ram" = {
+          device = "tmpfs";
+          fsType = "tmpfs";
+          options = [ "mode=0755" "size=25%" ];
+        };
+
         # Without distributedBuilds the nixpkgs module forces `builders` to null.
         nix.distributedBuilds = true;
         nix.settings = {
