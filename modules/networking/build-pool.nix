@@ -6,11 +6,15 @@
 # slots sit idle (build-remote only checks local capacity when no peer is free).
 # Felix's local-first patch never made it upstream.
 { inputs, ... }: {
-  flake.nixosModules."networking.build-pool" = { lib, pkgs, hostDir, buildPool, ... }:
+  flake.nixosModules."networking.build-pool" = { config, lib, pkgs, hostDir, buildPool, ... }:
     let
       self = baseNameOf hostDir;
       peers = lib.filterAttrs (name: _: name != self) buildPool;
       machinesFile = "/run/build-pool/machines";
+      ietsFeed = pkgs.runCommand "iets-feed" { } ''
+        mkdir -p $out/bin
+        ln -s ${lib.getExe' inputs.iets-feed.packages.${pkgs.stdenv.hostPlatform.system}.default "iets"} $out/bin/iets-feed
+      '';
       # Same on every member, since peers dial each other's.
       loadPort = 38780;
       grpcPort = 50051;
@@ -41,24 +45,29 @@
         # (builder.spare) only lends what its owner leaves idle.
         # iets with the derivation feed comes as `iets-feed`, beside the
         # `iets` the dev bundle installs, so `iets-feed eval-jobs … |
-        # triskaidekaphile stream` builds while it evaluates.
+        # triskaidekaphile stream` builds while it evaluates. `tri build`
+        # wraps that pipe as a `nix build` for local flakes, and `just
+        # deploy` builds through it.
         programs.triskaidekaphile =
           let
             url = peer:
               if peer.grpc
               then "grpc://${peer.address}:${toString grpcPort}?insecure=1"
               else "ssh-ng://${peer.address}";
-            iets = inputs.iets-feed.packages.${pkgs.stdenv.hostPlatform.system}.default;
           in
           {
             enable = true;
             stores = [ "daemon" ] ++ lib.mapAttrsToList (_: url) (lib.filterAttrs (_: p: !p.spare) peers);
             spares = lib.mapAttrsToList (_: url) (lib.filterAttrs (_: p: p.spare) peers);
-            evaluator = pkgs.runCommand "iets-feed" { } ''
-              mkdir -p $out/bin
-              ln -s ${lib.getExe' iets "iets"} $out/bin/iets-feed
-            '';
+            evaluator = ietsFeed;
           };
+        environment.systemPackages = [
+          (pkgs.writeShellApplication {
+            name = "tri";
+            runtimeInputs = [ pkgs.jq pkgs.git pkgs.coreutils config.programs.triskaidekaphile.package ietsFeed ];
+            text = builtins.readFile ./_build-pool/tri.sh;
+          })
+        ];
 
         # The store over gRPC as well as ssh, for clients that dial grpc://
         # (triskaidekaphile): one TLS-less HTTP/2 connection carries every

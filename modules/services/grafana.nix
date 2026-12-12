@@ -18,6 +18,7 @@
     dashboards = import ./_grafana/dashboards.nix {
       inherit lib;
       domain = caddyDomain;
+      metricsPush = config.myNixOS.services.metrics.server.pushAuthority;
       gate = config.myNixOS.services.insight-driver;
     };
     dashboardDir = pkgs.linkFarm "grafana-dashboards" (lib.mapAttrsToList (name: d: {

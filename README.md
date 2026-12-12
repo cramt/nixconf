@@ -121,7 +121,7 @@ hosts. A freshly rooted phone has no tailnet yet, so its first config goes over 
 | **Theming** | [stylix](https://github.com/nix-community/stylix) — dark theme with Iosevka Nerd Font. `stylixAsset` accepts an image or `.mp4` |
 | **Secrets** | 1Password via the `op` CLI (`modules/security/secrets.nix`) |
 | **Port assignment** | `portselector.nix` — deterministically assigns ports by hashing service names |
-| **Fleet metrics** | Push-based Prometheus on `luna`; agents remote_write through Caddy (`modules/services/metrics.nix`). Services register loopback scrapes via `localJobs`: Caddy per-vhost requests, cli-proxy-api (`cpa-prometheus` plugin), exportarr, nvidia-gpu |
+| **Fleet metrics** | Push-based Prometheus on `luna`; agents remote_write to `luna.tailaf2719.ts.net:9443`, tailnet only, no credential (`modules/services/metrics.nix`). Services register loopback scrapes via `localJobs`: Caddy per-vhost requests, cli-proxy-api (`cpa-prometheus` plugin), exportarr, nvidia-gpu |
 | **Pins** | `.tack/pins.toml` ([tack](https://github.com/manic-systems/tack)) — every input, flake or plain tree, with PR patches per pin |
 | **Packages** | `packages/` — custom packages |
 

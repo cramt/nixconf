@@ -4,6 +4,8 @@
 {
   lib,
   domain,
+  # myNixOS.services.metrics.server.pushAuthority
+  metricsPush,
   # insight-driver's options: the quota thresholds its tasks are scheduled on.
   gate,
 }: let
@@ -207,8 +209,12 @@
   physicalNic = ''device!~"lo|veth.*|docker.*|br-.*|virbr.*|tailscale.*|wg.*"'';
   # Bind mounts and subvolumes of one device otherwise each show up as a row.
   realFs = ''fstype!~"tmpfs|ramfs|overlay|squashfs|fuse.*|vfat|nsfs", mountpoint!~"/nix/store|/var/lib/.*"'';
-  # remote_write from every agent lands here, so it dwarfs real traffic.
-  realVhost = ''host!="metrics.${domain}"'';
+  # remote_write from every agent lands on the push vhost, so it dwarfs real
+  # traffic. metrics.<domain> was that vhost before the push moved to the
+  # tailnet, and stays excluded for the history.
+  # Backslashes doubled again: a PromQL string literal unescapes once more.
+  promRegex = s: lib.replaceStrings ["\\"] ["\\\\"] (lib.escapeRegex s);
+  realVhost = ''host!~"${promRegex "metrics.${domain}"}|${promRegex metricsPush}"'';
 
   # One query over every GPU vendor, each series labelled `gpu`: nvidia from
   # nvidia_gpu_exporter, amdgpu from node_exporter's drm and hwmon collectors,
@@ -523,6 +529,130 @@ in {
             {
               expr = ''60 * sum by (span_name, host_name) (rate(traces_spanmetrics_calls_total{service=~"nix|nix-daemon", ${errors}}[$__rate_interval]))'';
               legend = "{{host_name}} {{span_name}}";
+            }
+          ];
+        })
+      ];
+    };
+
+  # triskaidekaphile (the build pool's scheduler) and the deploys it builds:
+  # what tk_run_* and deploy_duration_seconds say, one point per run. Each
+  # gauge is pushed once at a run's end, so every query takes it over
+  # [$__interval]: one point at the run, not a five-minute plateau.
+  triskaidekaphile = let
+    once = metric: "max_over_time(${metric}[$__interval])";
+    runs = ''purpose!="test"'';
+    points = {
+      defaults.custom = {
+        drawStyle = "points";
+        pointSize = 8;
+      };
+    };
+    spans = ''service="triskaidekaphile"'';
+  in
+    dashboard {
+      uid = "triskaidekaphile";
+      title = "triskaidekaphile";
+      time = "now-7d";
+      panels = [
+        (text ''
+          Every `tri build` and `just deploy` builds through triskaidekaphile (iets evaluates, triskaidekaphile builds across the build pool while it evaluates). Each run pushes its numbers when it ends; each deploy pushes its phases, labelled by `builder` (`tri`, or `nix` with `just builder=nix deploy`).
+          For one run's jobs, open **Explore → Tempo** and search `{resource.service.name="triskaidekaphile" && name="TkRun"}`. Runs are also kept as JSON in `~/.local/state/triskaidekaphile/runs/` on the machine that ran them.
+        '')
+        (stat {
+          title = "Runs in range";
+          queries = [{expr = ''sum(count_over_time(tk_run_duration_seconds{${runs}}[$__range])) or vector(0)''; instant = true;}];
+        })
+        (stat {
+          title = "Failed runs in range";
+          queries = [{expr = ''sum(count_over_time(tk_run_duration_seconds{${runs}, ok="false"}[$__range])) or vector(0)''; instant = true;}];
+        })
+        (stat {
+          title = "Deploys in range";
+          queries = [{expr = ''sum by (builder) (count_over_time(deploy_duration_seconds{phase="total"}[$__range]))''; legend = "{{builder}}"; instant = true;}];
+        })
+        (stat {
+          title = "Machines that joined mid-run";
+          description = "Away when a run started and taken in when they answered.";
+          queries = [{expr = ''sum(sum_over_time(tk_run_executors{state="joined"}[$__range])) or vector(0)''; instant = true;}];
+        })
+        (timeseries {
+          title = "Deploy time by builder";
+          description = "The whole `just deploy` after the reachability probe: tri's build, then deploy-rs's evaluation, copy and activation.";
+          unit = "s";
+          fieldConfig = points;
+          queries = [{expr = once ''deploy_duration_seconds{phase="total", builder!="selftest", tri_ok!="false"}''; legend = "{{builder}} {{instance}}";}];
+        })
+        (timeseries {
+          title = "Deploy phases";
+          unit = "s";
+          fieldConfig = points;
+          queries = [{expr = once ''deploy_duration_seconds{phase!="total", builder!="selftest", tri_ok!="false"}''; legend = "{{builder}} {{phase}}";}];
+        })
+        (timeseries {
+          title = "Run time";
+          description = "From the process's start (evaluation included) to the last output home.";
+          unit = "s";
+          fieldConfig = points;
+          queries = [{expr = once ''tk_run_duration_seconds{${runs}}''; legend = "{{purpose}} {{instance}}";}];
+        })
+        (timeseries {
+          title = "Time before the first job";
+          description = "Describing machines, planning, and the evaluation's head start.";
+          unit = "s";
+          fieldConfig = points;
+          queries = [{expr = ''${once ''tk_run_before_jobs_seconds{${runs}}''} + on (instance, cmd, purpose, ok) ${once "tk_run_first_job_seconds"}''; legend = "{{purpose}} {{instance}}";}];
+        })
+        (timeseries {
+          title = "Actual over expected, per kind";
+          description = "Summed job time over what the planner expected. 1 is a perfect estimate; above it, jobs ran longer than planned (a slow disk shows up as substitutions far above 1).";
+          unit = "short";
+          fieldConfig = points;
+          queries = [{expr = ''sum by (class) (${once ''tk_run_class_duration_seconds{${runs}}''}) / sum by (class) (${once ''tk_run_class_expected_seconds{${runs}}''})''; legend = "{{class}}";}];
+        })
+        (timeseries {
+          title = "Jobs per run, per kind";
+          unit = "short";
+          fieldConfig = points;
+          queries = [{expr = ''sum by (class) (${once ''tk_run_class_jobs{${runs}}''})''; legend = "{{class}}";}];
+        })
+        (bars {
+          title = "Job time per machine in range";
+          description = "Summed job time per executor and kind: where the pool's work went.";
+          unit = "s";
+          queries = [
+            {
+              expr = ''sort_desc(sum by (executor, class) (sum_over_time(tk_run_class_duration_seconds{${runs}}[$__range])))'';
+              legend = "{{executor}} {{class}}";
+              instant = true;
+            }
+          ];
+        })
+        (bars {
+          title = "Staging time per machine in range";
+          description = "Time spent getting inputs onto an executor before its job could start.";
+          unit = "s";
+          queries = [
+            {
+              expr = ''sort_desc(sum by (executor) (sum_over_time(tk_run_class_stage_seconds{${runs}}[$__range])))'';
+              legend = "{{executor}}";
+              instant = true;
+            }
+          ];
+        })
+        (timeseries {
+          title = "Job duration p50 / p95, per kind";
+          description = "From the per-job spans (Tempo's span metrics).";
+          unit = "s";
+          w = 24;
+          queries = [
+            {
+              expr = ''histogram_quantile(0.5, sum by (span_name, le) (rate(traces_spanmetrics_latency_bucket{${spans}, span_name=~"Tk(Build|Substitute|Fetch|Import|Prefetch)"}[$__rate_interval])))'';
+              legend = "p50 {{span_name}}";
+            }
+            {
+              expr = ''histogram_quantile(0.95, sum by (span_name, le) (rate(traces_spanmetrics_latency_bucket{${spans}, span_name=~"Tk(Build|Substitute|Fetch|Import|Prefetch)"}[$__rate_interval])))'';
+              legend = "p95 {{span_name}}";
             }
           ];
         })

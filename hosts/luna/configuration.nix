@@ -163,17 +163,14 @@ in {
         user.hashedPassword = "$argon2id$v=19$m=65536,t=3,p=4$fT170oQb3iDhmNYoqCpTZA$80k++XmJ8d5NRibh16c7CZXOwTHnemn3IZDIoFj2SS0";
       };
       recyclarr.enable = true;
-      # Fleet metrics land here: luna is the always-on host and the only one
-      # running caddy, which is what the roaming agents push through.
+      # Fleet metrics land here: luna is the always-on host, and the agents
+      # push to it over the tailnet.
       metrics.server = {
         enable = true;
         # 200GB of TSDB has no business on the 228G root SSD, and /pool is
         # where every other data-heavy service on this box already lives.
         dataDir = "/pool/prometheus";
         dataDirDepends = ["/pool"];
-        # bcrypt from `caddy hash-password`; the plaintext lives in
-        # op://Homelab/Metrics/remoteWritePassword and reaches agents via op-secrets.
-        auth.hashedPassword = "$2a$14$np6mAmdVPkGBrPrFnV4rSeUw45WaHHvVngHupMyOSyClwwnL7444a";
       };
       # Fleet traces, read through grafana; their span metrics go into the
       # prometheus above. Same disk reasoning as the TSDB.
