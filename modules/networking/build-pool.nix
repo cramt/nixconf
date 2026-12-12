@@ -97,6 +97,18 @@
           publicKey = peer.hostKey;
         }) peers;
 
+        # Nix's build hook and triskaidekaphile reach peers over ssh with no
+        # keepalive (`ssh -G`: ServerAliveInterval 0), so a peer that drops
+        # off mid-build holds its connection until TCP keepalive gives up,
+        # about 2 hours (triskaidekaphile docs/research/simulator.md,
+        # question 3). Keepalives are ssh's own, answered by sshd, so a
+        # build that prints nothing for an hour is not cut.
+        programs.ssh.extraConfig = lib.concatMapStrings (peer: ''
+          Host ${peer.address}
+            ServerAliveInterval 15
+            ServerAliveCountMax 4
+        '') (lib.attrValues peers);
+
         # A client keeping a member awake while it has builds there reaches it
         # over ssh, which logind counts as neither a local nor an active
         # session, so blocking sleep asks for admin auth nobody can type
