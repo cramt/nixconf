@@ -13,8 +13,24 @@
 # ($TRI_REAL_NIX).
 if [ "$(basename "$0")" = nix ]; then
   real=${TRI_REAL_NIX:?tri as nix: TRI_REAL_NIX names the real nix}
-  if [ $# -eq 5 ] && [ "$1" = eval ] && [ "$2" = --json ] && [ "$4" = --apply ] \
+  # deploy-rs passes its build flags (`-- --fallback --max-jobs N --cores
+  # N`) to the evaluation too; they change nothing there
+  evaluates=false
+  if [ $# -ge 5 ] && [ "$1" = eval ] && [ "$2" = --json ] && [ "$4" = --apply ] \
     && [[ "$3" == *#* ]] && [[ "${3#*#}" =~ ^[A-Za-z_][A-Za-z0-9_.-]*$ ]]; then
+    evaluates=true
+    rest=("${@:6}")
+    while [ ${#rest[@]} -gt 0 ]; do
+      case "${rest[0]}" in
+        --fallback) rest=("${rest[@]:1}") ;;
+        --max-jobs | -j | --cores)
+          [ ${#rest[@]} -ge 2 ] || { evaluates=false; break; }
+          rest=("${rest[@]:2}") ;;
+        *) evaluates=false; break ;;
+      esac
+    done
+  fi
+  if $evaluates; then
     ref=${3%%#*}
     case "$ref" in
       "" | . | ./* | ../* | /*)
