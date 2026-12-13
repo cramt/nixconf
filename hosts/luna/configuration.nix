@@ -306,6 +306,20 @@ in {
     "d /pool/nix-build 0755 root root - -"
   ];
 
+  # /tmp is on the 228G root SSD that also holds /nix/store, and agent
+  # sessions leave cargo target dirs there (42G on 2026-12-12, most of it
+  # untouched for days). With the root that full, the daemon's min-free GC
+  # fired in the middle of a build and wedged it. systemd's own tmp.conf ages
+  # /tmp at 10 days and luna rarely reboots; for the same path tmpfiles takes
+  # the file that sorts first, so this one wins. Age counts each file's last
+  # access, so a session's scratch in use is kept.
+  systemd.tmpfiles.settings."00-luna-tmp"."/tmp".q = {
+    mode = "1777";
+    user = "root";
+    group = "root";
+    age = "3d";
+  };
+
   # List services that you want to enable:
 
   # Enable the OpenSSH daemon.

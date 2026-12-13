@@ -1,0 +1,353 @@
+From 07cb9ba7ef0405208e00a43d300884f4e648058c Mon Sep 17 00:00:00 2001
+From: solemn-simulacrum <321917747+solemn-simulacrum@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 12:05:33 +0100
+Subject: [PATCH] libstore: record a build's peak memory and block IO from its
+ cgroup
+
+With use-cgroups, destroyCgroup already reads cpu.stat before removing
+the build's cgroup. Also read memory.peak and io.stat (summed over
+devices), and carry them in BuildResult as memoryPeak and blockIo, so
+they reach the build result's JSON (and the nix.build.result it logs).
+The worker and serve protocol formats are unchanged.
+---
+ .../json/schema/build-result-v1.yaml          | 34 ++++++++++++++++++
+ src/libstore-tests/build-result.cc            |  8 +++++
+ .../data/build-result/success.json            |  7 ++++
+ src/libstore/build-result.cc                  | 23 ++++++++++++
+ .../include/nix/store/build-result.hh         | 22 ++++++++++++
+ .../linux/build/linux-derivation-builder.cc   |  8 +++++
+ src/libutil/linux/cgroup.cc                   | 35 +++++++++++++++++++
+ src/libutil/linux/include/nix/util/cgroup.hh  | 20 +++++++++++
+ tests/nixos/cgroups/default.nix               | 28 +++++++++++++++
+ tests/nixos/cgroups/measure.nix               | 12 +++++++
+ 10 files changed, 197 insertions(+)
+ create mode 100644 tests/nixos/cgroups/measure.nix
+
+diff --git a/doc/manual/source/protocols/json/schema/build-result-v1.yaml b/doc/manual/source/protocols/json/schema/build-result-v1.yaml
+index d0d8d8a..417a9b7 100644
+--- a/doc/manual/source/protocols/json/schema/build-result-v1.yaml
++++ b/doc/manual/source/protocols/json/schema/build-result-v1.yaml
+@@ -49,6 +49,40 @@ properties:
+     description: |
+       System CPU time the build took, in microseconds.
+ 
++  memoryPeak:
++    type: integer
++    minimum: 0
++    title: Peak memory
++    description: |
++      The most memory the build had charged to it at once, in bytes, including page cache and tmpfs pages it wrote.
++      Only present for builds run in a cgroup with the memory controller enabled.
++
++  blockIo:
++    type: object
++    title: Block IO
++    description: |
++      Block-layer IO the build caused, summed over devices.
++      Writes still dirty in the page cache when the build ends are not counted.
++      Only present for builds run in a cgroup with the io controller enabled.
++    required:
++      - readBytes
++      - writeBytes
++      - readOps
++      - writeOps
++    properties:
++      readBytes:
++        type: integer
++        minimum: 0
++      writeBytes:
++        type: integer
++        minimum: 0
++      readOps:
++        type: integer
++        minimum: 0
++      writeOps:
++        type: integer
++        minimum: 0
++
+ "$defs":
+   success:
+     type: object
+diff --git a/src/libstore-tests/build-result.cc b/src/libstore-tests/build-result.cc
+index a1d8dde..54ec709 100644
+--- a/src/libstore-tests/build-result.cc
++++ b/src/libstore-tests/build-result.cc
+@@ -91,6 +91,14 @@ INSTANTIATE_TEST_SUITE_P(
+                 .stopTime = 50,
+                 .cpuUser = std::chrono::microseconds(500s),
+                 .cpuSystem = std::chrono::microseconds(604s),
++                .memoryPeak = 209715200,
++                .blockIo =
++                    BuildResult::BlockIo{
++                        .readBytes = 4096,
++                        .writeBytes = 52428800,
++                        .readOps = 1,
++                        .writeOps = 400,
++                    },
+             },
+         }));
+ 
+diff --git a/src/libstore-tests/data/build-result/success.json b/src/libstore-tests/data/build-result/success.json
+index ec3479d..2866d72 100644
+--- a/src/libstore-tests/data/build-result/success.json
++++ b/src/libstore-tests/data/build-result/success.json
+@@ -9,8 +9,15 @@
+       "signatures": []
+     }
+   },
++  "blockIo": {
++    "readBytes": 4096,
++    "readOps": 1,
++    "writeBytes": 52428800,
++    "writeOps": 400
++  },
+   "cpuSystem": 604000000,
+   "cpuUser": 500000000,
++  "memoryPeak": 209715200,
+   "startTime": 30,
+   "status": "Built",
+   "stopTime": 50,
+diff --git a/src/libstore/build-result.cc b/src/libstore/build-result.cc
+index 5b6c1ce..45e014a 100644
+--- a/src/libstore/build-result.cc
++++ b/src/libstore/build-result.cc
+@@ -187,6 +187,17 @@ void adl_serializer<BuildResult>::to_json(json & res, const BuildResult & br)
+     if (br.cpuSystem.has_value()) {
+         res["cpuSystem"] = br.cpuSystem->count();
+     }
++    if (br.memoryPeak.has_value()) {
++        res["memoryPeak"] = *br.memoryPeak;
++    }
++    if (br.blockIo.has_value()) {
++        res["blockIo"] = {
++            {"readBytes", br.blockIo->readBytes},
++            {"writeBytes", br.blockIo->writeBytes},
++            {"readOps", br.blockIo->readOps},
++            {"writeOps", br.blockIo->writeOps},
++        };
++    }
+ 
+     // Handle success or failure variant
+     std::visit(
+@@ -227,6 +238,18 @@ BuildResult adl_serializer<BuildResult>::from_json(const json & _json)
+     if (auto cpuSystem = optionalValueAt(json, "cpuSystem")) {
+         br.cpuSystem = std::chrono::microseconds(getUnsigned(*cpuSystem));
+     }
++    if (auto memoryPeak = optionalValueAt(json, "memoryPeak")) {
++        br.memoryPeak = getUnsigned(*memoryPeak);
++    }
++    if (auto blockIo = optionalValueAt(json, "blockIo")) {
++        auto & io = getObject(*blockIo);
++        br.blockIo = BuildResult::BlockIo{
++            .readBytes = getUnsigned(valueAt(io, "readBytes")),
++            .writeBytes = getUnsigned(valueAt(io, "writeBytes")),
++            .readOps = getUnsigned(valueAt(io, "readOps")),
++            .writeOps = getUnsigned(valueAt(io, "writeOps")),
++        };
++    }
+ 
+     // Determine success or failure based on success field
+     bool success = getBoolean(valueAt(json, "success"));
+diff --git a/src/libstore/include/nix/store/build-result.hh b/src/libstore/include/nix/store/build-result.hh
+index 64c41c2..70dfc86 100644
+--- a/src/libstore/include/nix/store/build-result.hh
++++ b/src/libstore/include/nix/store/build-result.hh
+@@ -214,6 +214,28 @@ struct BuildResult
+      */
+     std::optional<std::chrono::microseconds> cpuUser, cpuSystem;
+ 
++    /**
++     * The most memory the build had charged to it at once, in bytes,
++     * including page cache and tmpfs pages it wrote (cgroup
++     * `memory.peak`).
++     */
++    std::optional<uint64_t> memoryPeak;
++
++    struct BlockIo
++    {
++        uint64_t readBytes = 0, writeBytes = 0, readOps = 0, writeOps = 0;
++
++        bool operator==(const BlockIo &) const noexcept = default;
++        std::strong_ordering operator<=>(const BlockIo &) const noexcept = default;
++    };
++
++    /**
++     * Block-layer IO the build caused (cgroup `io.stat`), summed over
++     * devices. Writes still dirty in the page cache when the build
++     * ends are not counted.
++     */
++    std::optional<BlockIo> blockIo;
++
+     bool operator==(const BuildResult &) const noexcept;
+     std::strong_ordering operator<=>(const BuildResult &) const noexcept;
+ 
+diff --git a/src/libstore/linux/build/linux-derivation-builder.cc b/src/libstore/linux/build/linux-derivation-builder.cc
+index 5c1c862..9dace86 100644
+--- a/src/libstore/linux/build/linux-derivation-builder.cc
++++ b/src/libstore/linux/build/linux-derivation-builder.cc
+@@ -963,6 +963,14 @@ void ChrootLinuxDerivationBuilder::killSandbox(bool getStats)
+         if (getStats) {
+             buildResult.cpuUser = stats.cpuUser;
+             buildResult.cpuSystem = stats.cpuSystem;
++            buildResult.memoryPeak = stats.memoryPeak;
++            if (stats.io)
++                buildResult.blockIo = BuildResult::BlockIo{
++                    .readBytes = stats.io->readBytes,
++                    .writeBytes = stats.io->writeBytes,
++                    .readOps = stats.io->readOps,
++                    .writeOps = stats.io->writeOps,
++                };
+         }
+         return;
+     }
+diff --git a/src/libutil/linux/cgroup.cc b/src/libutil/linux/cgroup.cc
+index 6b2c811..57c54e5 100644
+--- a/src/libutil/linux/cgroup.cc
++++ b/src/libutil/linux/cgroup.cc
+@@ -95,6 +95,41 @@ CgroupStats getCgroupStats(const std::filesystem::path & cgroup)
+             stats.memory = *anon + *fileMapped;
+     }
+ 
++    /* Unlike `memory` above, this counts page cache and tmpfs too: pages
++       the build wrote are memory it needed while it ran, and a
++       scheduler sizing the build needs to know that. */
++    auto memoryPeakPath = cgroup / "memory.peak";
++
++    if (pathExists(memoryPeakPath))
++        stats.memoryPeak = string2Int<uint64_t>(trim(readFile(memoryPeakPath)));
++
++    /* One line per device: `MAJ:MIN rbytes=N wbytes=N rios=N wios=N dbytes=N dios=N`. */
++    auto ioStatPath = cgroup / "io.stat";
++
++    if (pathExists(ioStatPath)) {
++        CgroupIoStats io;
++        for (auto & line : tokenizeString<std::vector<std::string>>(readFile(ioStatPath), "\n")) {
++            for (auto & field : tokenizeString<std::vector<std::string>>(line, " ")) {
++                auto eq = field.find('=');
++                if (eq == std::string::npos)
++                    continue;
++                auto n = string2Int<uint64_t>(field.substr(eq + 1));
++                if (!n)
++                    continue;
++                auto key = std::string_view(field).substr(0, eq);
++                if (key == "rbytes")
++                    io.readBytes += *n;
++                else if (key == "wbytes")
++                    io.writeBytes += *n;
++                else if (key == "rios")
++                    io.readOps += *n;
++                else if (key == "wios")
++                    io.writeOps += *n;
++            }
++        }
++        stats.io = io;
++    }
++
+     return stats;
+ }
+ 
+diff --git a/src/libutil/linux/include/nix/util/cgroup.hh b/src/libutil/linux/include/nix/util/cgroup.hh
+index cdc6e6a..712aa2b 100644
+--- a/src/libutil/linux/include/nix/util/cgroup.hh
++++ b/src/libutil/linux/include/nix/util/cgroup.hh
+@@ -14,6 +14,14 @@ std::optional<std::filesystem::path> getCgroupFS();
+ 
+ StringMap getCgroups(const std::filesystem::path & cgroupFile);
+ 
++/**
++ * A cgroup's `io.stat`, summed over devices.
++ */
++struct CgroupIoStats
++{
++    uint64_t readBytes = 0, writeBytes = 0, readOps = 0, writeOps = 0;
++};
++
+ struct CgroupStats
+ {
+     std::optional<std::chrono::microseconds> cpuUser, cpuSystem;
+@@ -22,6 +30,18 @@ struct CgroupStats
+      * Resident memory (anonymous + mapped file pages) in bytes.
+      */
+     std::optional<uint64_t> memory;
++
++    /**
++     * `memory.peak`: the most memory charged to the cgroup at once, in
++     * bytes, page cache and tmpfs included. Absent if the memory
++     * controller is not enabled for the cgroup.
++     */
++    std::optional<uint64_t> memoryPeak;
++
++    /**
++     * Absent if the io controller is not enabled for the cgroup.
++     */
++    std::optional<CgroupIoStats> io;
+ };
+ 
+ /**
+diff --git a/tests/nixos/cgroups/default.nix b/tests/nixos/cgroups/default.nix
+index 5f9f396..7f45645 100644
+--- a/tests/nixos/cgroups/default.nix
++++ b/tests/nixos/cgroups/default.nix
+@@ -18,6 +18,7 @@
+           extra-system-features = uid-range
+         '';
+         nix.settings.use-cgroups = true;
++        virtualisation.memorySize = 2048;
+         nix.settings.substituters = lib.mkForce [ ];
+         nix.nixPath = [ "nixpkgs=${nixpkgs}" ];
+       };
+@@ -46,6 +47,33 @@
+       # Check controllers.
+       host.succeed(f'[ -n "$(cat {service}/cgroup.subtree_control)" ]')
+       host.succeed(f'[ -n "$(cat {service}/nix-build-uid-*/memory.peak)" ]')
++
++      # A build's cgroup is gone once it ends, so its peak memory and block
++      # IO only survive in the result the build logs.
++      import json
++      host.succeed("NIX_REMOTE=daemon nix build --no-link --file ${./measure.nix} --log-format internal-json 2> /tmp/measure.log")
++      results = [
++          json.loads(line[len("@nix "):])
++          for line in host.succeed("cat /tmp/measure.log").splitlines()
++          if line.startswith("@nix ")
++      ]
++      # Only the goal that ran the builder has its cgroup's numbers; goals
++      # above it may log the outcome without them.
++      measured = [
++          r["payload"]["nix.build.result"]
++          for r in results
++          if r.get("action") == "result"
++          and "nix.build.result" in r.get("payload", {})
++          and r["payload"]["nix.build.result"]["status"] == "Built"
++          and "cpuUser" in r["payload"]["nix.build.result"]
++      ]
++      assert measured, results
++      MB = 1000 * 1000
++      for built in measured:
++          print(json.dumps(built))
++          assert 200 * MB <= built["memoryPeak"] < 1000 * MB, built
++          assert built["blockIo"]["writeBytes"] >= 50 * MB, built
++          assert built["blockIo"]["writeOps"] > 0, built
+     '';
+ 
+ }
+diff --git a/tests/nixos/cgroups/measure.nix b/tests/nixos/cgroups/measure.nix
+new file mode 100644
+index 0000000..d37844a
+--- /dev/null
++++ b/tests/nixos/cgroups/measure.nix
+@@ -0,0 +1,12 @@
++{ }:
++
++with import <nixpkgs> { };
++
++runCommand "measure" { } ''
++  # Holds about 200 MB of anonymous memory for a moment.
++  awk 'BEGIN { s = sprintf("%200000000s", ""); print length(s) }'
++  # The build dir is on the VM's disk; fsync so the writes reach the block
++  # layer before the build ends, which is when its io.stat is read.
++  dd if=/dev/zero of=scratch bs=1M count=50 conv=fsync
++  touch $out
++''
+-- 
+2.56.1
+
