@@ -381,17 +381,27 @@
     "lastModified": 1796414828,
     "public": true,
     "patched": {
-      "path": "/nix/store/hw07s6w3f9jb25jg65vxva5lbx1hn39j-source",
-      "narHash": "sha256-q4HSU4NyceomSFfoBSUMLgaxyMK+oMdOrxLImHXLj70=",
+      "path": "/nix/store/w17g1xhc7jhvbbrm1x31mjk6hmgwpz3i-source",
+      "narHash": "sha256-wHtQoco4qUDirMhTE9bTXWrSlGUk145GJ2VmtItFTCc=",
       "lastModified": 1796414828,
       "patches": [
         {
           "source": "patches/nix-src/build-result-memory-io.patch",
           "file": "patches/nix-src/build-result-memory-io.patch",
           "sha256": "24ce965d257fd839aa75536aead5418d10042ea886680500baf18e29002601b8"
+        },
+        {
+          "source": "patches/nix-src/builder-rpc-v0-backport.patch",
+          "file": "patches/nix-src/builder-rpc-v0-backport.patch",
+          "sha256": "f906e70f2c866d3fb89f7e79bd68f6e10fe7996b6777bd2c720714efa60b7a55"
+        },
+        {
+          "source": "patches/nix-src/pipelined-outputs.patch",
+          "file": "patches/nix-src/pipelined-outputs.patch",
+          "sha256": "c414273e923636fc4533275a6230eca54f1bfb3ce037024c3d0ce63ae850fd67"
         }
       ],
-      "diff": "e434517be8ef5934eaff697cc1ee42b4c37f343063e04ed69738d432bf32e5d7"
+      "diff": "94159c25123b8409d7fb8c4e110bd92cb9a0cd467c14f1862e0a062a8bc52a8c"
     },
     "tag": "v3.24.5",
     "version": "3.24.5"
