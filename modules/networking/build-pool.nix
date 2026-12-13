@@ -136,6 +136,20 @@
         nix.settings.experimental-features = [ "cgroups" ];
         nix.settings.use-cgroups = true;
 
+        # Pipelined derivations: an input-addressed derivation that requires
+        # builder-rpc-v0 submits outputs while it builds (`nix store
+        # submit-output`), so triskaidekaphile can start what needs only those
+        # outputs before it ends (nix-src's pipelined-outputs patch, and
+        # triskaidekaphile docs/research/pipelined-derivations.md). The daemon
+        # takes such builds only with dynamic-derivations on, and with it the
+        # store advertises the builder-rpc-v0 system feature, unless nix.conf
+        # lists system-features, as NixOS does, hence the extra one. Peers
+        # list it in the machines file (`builder.features`,
+        # modules/flake/hosts.nix). Input-addressed ones need no
+        # ca-derivations.
+        nix.settings.extra-experimental-features = [ "dynamic-derivations" ];
+        nix.settings.extra-system-features = [ "builder-rpc-v0" ];
+
         # A build dir in RAM, which triskaidekaphile gives a build only when
         # its history says the scratch tree fits with room to spare, and
         # otherwise not (it finds this path when it describes the machine).
