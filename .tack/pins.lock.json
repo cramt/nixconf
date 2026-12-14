@@ -242,9 +242,9 @@
     "type": "github",
     "owner": "solemn-simulacrum",
     "repo": "iets",
-    "rev": "92b90641ff76a3871dfc1aa392c5e087c5c67f08",
-    "narHash": "sha256-wrXEzgOU51EoGbb5jwuR/ZNNxuxa8PCSq9tdDEZFMho=",
-    "lastModified": 1797245626,
+    "rev": "b5dc6ec7c36ca8c0ceedda0c34c149ae5e943d72",
+    "narHash": "sha256-RvxYXFO4orOFwdXYrmXQ9trsZhBstrkwxQ7FOf3rRLc=",
+    "lastModified": 1797248678,
     "public": true
   },
   "import-tree": {
@@ -543,9 +543,9 @@
     "type": "github",
     "owner": "solemn-simulacrum",
     "repo": "triskaidekaphile",
-    "rev": "b172fb3f10bbe7000f549b89d14d4e3f29083c70",
-    "narHash": "sha256-+5I+JRBVgUvxe5RgYdT2tkw9hxZ3LzMCsPyClPj6oKI=",
-    "lastModified": 1797133366,
+    "rev": "a0a22494b01a5766a1b7694332fce573daaecb0f",
+    "narHash": "sha256-4JVOQ456lVpk3fQ+0kH/Ew5g7GI67R+VcxeNmQBvcwU=",
+    "lastModified": 1797247991,
     "public": true
   },
   "vintagestory-nix": {
