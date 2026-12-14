@@ -382,3 +382,8 @@ url = "github:solemn-simulacrum/triskaidekaphile"
 # external scheduler, with tri rebuilt on top of that.
 [inputs.iets-tri]
 url = "github:solemn-simulacrum/iets/tri"
+
+# Native Microsoft Teams client (myHomeManager.rusty-teams, on mars for work).
+[inputs.rusty-teams]
+url = "github:danieldaeschle/rusty-teams"
+group = "desktop"

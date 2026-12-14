@@ -43,6 +43,7 @@
     "probe-rs-rules": "github:jneem/probe-rs-rules",
     "progress-engine": "github:cramt/progress-engine",
     "quadlet-nix": "github:SEIAROTg/quadlet-nix",
+    "rusty-teams": "github:danieldaeschle/rusty-teams",
     "stylix": "github:nix-community/stylix",
     "tack": "github:manic-systems/tack",
     "terranix": "github:cramt/terranix/provider-schemas",
@@ -480,6 +481,15 @@
     "rev": "b1ab23cc9daa0e293318516fc7b85a226e2dc1e7",
     "narHash": "sha256-f/TfjgSAk5hwm/vLku7p2yYzXLBvrc8o3WuEcasPr60=",
     "lastModified": 1796575557,
+    "public": true
+  },
+  "rusty-teams": {
+    "type": "github",
+    "owner": "danieldaeschle",
+    "repo": "rusty-teams",
+    "rev": "fcc8929f91186a796b251c934e39bac4da0f480f",
+    "narHash": "sha256-JHUY9+3tdQrcLun/FOyDELR1cqRGxhnc9Fh8TXBV0OA=",
+    "lastModified": 1797249357,
     "public": true
   },
   "stylix": {
