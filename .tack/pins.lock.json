@@ -18,7 +18,7 @@
     "home-manager": "github:nix-community/home-manager",
     "hyprshell": "github:H3rmt/hyprshell",
     "iets": "github:numtide/iets",
-    "iets-feed": "github:solemn-simulacrum/iets/drv-feed",
+    "iets-tri": "github:solemn-simulacrum/iets/tri",
     "import-tree": "github:vic/import-tree",
     "jellarr": "github:cramt/jellarr",
     "llm-agents": "github:numtide/llm-agents.nix",
@@ -238,13 +238,13 @@
     "lastModified": 1796815962,
     "public": true
   },
-  "iets-feed": {
+  "iets-tri": {
     "type": "github",
     "owner": "solemn-simulacrum",
     "repo": "iets",
-    "rev": "b77a2113947e5870bd0e408d2e0c9df363e7a321",
-    "narHash": "sha256-fKj9qxtMNX61pIf9sH2plCKfZSd1l5gQ8Kx5ZN1sRb4=",
-    "lastModified": 1796960248,
+    "rev": "92b90641ff76a3871dfc1aa392c5e087c5c67f08",
+    "narHash": "sha256-wrXEzgOU51EoGbb5jwuR/ZNNxuxa8PCSq9tdDEZFMho=",
+    "lastModified": 1797245626,
     "public": true
   },
   "import-tree": {

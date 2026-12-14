@@ -182,17 +182,21 @@ deploy *names:
         profiles=()
         for h in "${hosts[@]}"; do profiles+=(".#deploy.nodes.$h.profiles.system.path"); done
         tri_ok=true
-        TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v "${profiles[@]}" \
+        # tri hands any failure to the real nix by itself; here deploy-rs
+        # does that, so tri_ok stays a fact about iets and triskaidekaphile
+        IETS_NIX_FALLBACK=never TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v "${profiles[@]}" \
           || { tri_ok=false; echo ">> tri build failed; deploy-rs builds what's missing with nix" >&2; }
       fi
       t1=$(date +%s.%N)
       ok=true
       # deploy-rs evaluates every host again with nix, 20 s a host here; with
-      # tri, iets does that evaluation (tri as `nix`, _build-pool/tri.sh)
+      # tri, iets does that evaluation (tri-deploy-rs-nix as `nix`,
+      # modules/networking/_build-pool/deploy-rs-nix.sh). A host from before
+      # it has the bash tri, which did the same run as `nix`.
       shim=()
       if [ "$builder" = tri ]; then
         shimdir=$(mktemp -d)
-        ln -s "$(command -v tri)" "$shimdir/nix"
+        ln -s "$(command -v tri-deploy-rs-nix || command -v tri)" "$shimdir/nix"
         # a tri from before its nix mode would fail deploy-rs outright
         if TRI_REAL_NIX="$(command -v nix)" "$shimdir/nix" --version >/dev/null 2>&1; then
           shim=(env TRI_REAL_NIX="$(command -v nix)" PATH="$shimdir:$PATH")

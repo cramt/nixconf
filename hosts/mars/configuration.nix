@@ -62,6 +62,10 @@
     bundles.graphical.enable = true;
     niri.enable = true;
     bundles.users.enable = true;
+    # `tri` for the day job: mars builds at home and the build pool helps,
+    # but a laptop that roams stays out of the pool itself (no `builder` in
+    # a host.nix), so nobody else's builds land here.
+    tri.enable = true;
     steam = {
       enable = true;
       frame.enable = true;
