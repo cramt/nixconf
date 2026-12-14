@@ -11,9 +11,21 @@
       self = baseNameOf hostDir;
       peers = lib.filterAttrs (name: _: name != self) buildPool;
       machinesFile = "/run/build-pool/machines";
+      member = buildPool ? ${self};
+      # iets with the derivation feed and `tri` (both on the iets-tri pin).
+      iets = inputs.iets-tri.packages.${pkgs.stdenv.hostPlatform.system}.default;
       ietsFeed = pkgs.runCommand "iets-feed" { } ''
         mkdir -p $out/bin
-        ln -s ${lib.getExe' inputs.iets-feed.packages.${pkgs.stdenv.hostPlatform.system}.default "iets"} $out/bin/iets-feed
+        ln -s ${lib.getExe' iets "iets"} $out/bin/iets-feed
+      '';
+      # `tri` is iets run under that name: iets' own `nix` with
+      # triskaidekaphile building, and the real nix for anything else or
+      # anything that fails (iets src/cli/classic/tri.rs). A binary wrapper,
+      # not a symlink, so it finds this triskaidekaphile whatever PATH says;
+      # iets dispatches on argv[0], which --argv0 keeps `tri`.
+      tri = pkgs.runCommand "tri" { nativeBuildInputs = [ pkgs.makeBinaryWrapper ]; } ''
+        makeBinaryWrapper ${lib.getExe' iets "iets"} $out/bin/tri --argv0 tri \
+          --set-default TRI_TRISKAIDEKAPHILE ${lib.getExe' config.programs.triskaidekaphile.package "triskaidekaphile"}
       '';
       # Same on every member, since peers dial each other's.
       loadPort = 38780;
@@ -36,18 +48,29 @@
         inputs.triskaidekaphile.nixosModules.default
       ];
 
-      config = lib.mkIf (buildPool ? ${self}) {
-        # triskaidekaphile with the rest of the pool as its machines, so a
-        # plain `triskaidekaphile build DRV` places each build on whichever
-        # member will finish it first. Home is this machine's own daemon; a
-        # peer is reached over grpc where it serves it, else ssh-ng as the
-        # user running it (a trusted user everywhere, modules/base); a desktop
-        # (builder.spare) only lends what its owner leaves idle.
+      options.myNixOS.tri.enable = lib.mkEnableOption ''
+        `tri`, iets' `nix` with triskaidekaphile building across the pool,
+        and the real nix for everything else. On by default on every pool
+        member; a machine that only sends builds out (a laptop) sets it
+        itself
+      '' // { default = member; };
+
+      config = lib.mkMerge [
+      (lib.mkIf config.myNixOS.tri.enable {
+        # triskaidekaphile with the pool as its machines, so a plain
+        # `triskaidekaphile build DRV` places each build on whichever member
+        # will finish it first. Home is this machine's own daemon, whichever
+        # machine that is (a desktop running `tri` builds there, and the
+        # pool helps); a peer is reached over grpc where it serves it, else
+        # ssh-ng as the user running it (a trusted user everywhere,
+        # modules/base); a desktop (builder.spare) only lends what its owner
+        # leaves idle. Each run pushes its metrics and trace to this host's
+        # OTLP agent, which tags them with the host and forwards them to
+        # luna (modules/services/otel.nix), and keeps its record in
+        # ~/.local/state/triskaidekaphile/runs.
         # iets with the derivation feed comes as `iets-feed`, beside the
         # `iets` the dev bundle installs, so `iets-feed eval-jobs … |
-        # triskaidekaphile stream` builds while it evaluates. `tri build`
-        # wraps that pipe as a `nix build` for local flakes, and `just
-        # deploy` builds through it.
+        # triskaidekaphile stream` builds while it evaluates.
         programs.triskaidekaphile =
           let
             url = peer:
@@ -62,13 +85,34 @@
             evaluator = ietsFeed;
           };
         environment.systemPackages = [
+          tri
+          # deploy-rs's `nix` under `just deploy`, which links it there
           (pkgs.writeShellApplication {
-            name = "tri";
-            runtimeInputs = [ pkgs.jq pkgs.git pkgs.coreutils config.programs.triskaidekaphile.package ietsFeed ];
-            text = builtins.readFile ./_build-pool/tri.sh;
+            name = "tri-deploy-rs-nix";
+            runtimeInputs = [ pkgs.jq pkgs.git pkgs.coreutils ietsFeed ];
+            text = builtins.readFile ./_build-pool/deploy-rs-nix.sh;
           })
         ];
 
+        programs.ssh.knownHosts = lib.mapAttrs (_: peer: {
+          hostNames = [ peer.address ];
+          publicKey = peer.hostKey;
+        }) peers;
+
+        # Nix's build hook and triskaidekaphile reach peers over ssh with no
+        # keepalive (`ssh -G`: ServerAliveInterval 0), so a peer that drops
+        # off mid-build holds its connection until TCP keepalive gives up,
+        # about 2 hours (triskaidekaphile docs/research/simulator.md,
+        # question 3). Keepalives are ssh's own, answered by sshd, so a
+        # build that prints nothing for an hour is not cut.
+        programs.ssh.extraConfig = lib.concatMapStrings (peer: ''
+          Host ${peer.address}
+            ServerAliveInterval 15
+            ServerAliveCountMax 4
+        '') (lib.attrValues peers);
+      })
+
+      (lib.mkIf member {
         # The store over gRPC as well as ssh, for clients that dial grpc://
         # (triskaidekaphile): one TLS-less HTTP/2 connection carries every
         # worker-protocol session, where ssh opens a session and a process
@@ -91,23 +135,6 @@
           trusted = true;
           keys = lib.mapAttrsToList (_: peer: peer.hostKey) peers;
         };
-
-        programs.ssh.knownHosts = lib.mapAttrs (_: peer: {
-          hostNames = [ peer.address ];
-          publicKey = peer.hostKey;
-        }) peers;
-
-        # Nix's build hook and triskaidekaphile reach peers over ssh with no
-        # keepalive (`ssh -G`: ServerAliveInterval 0), so a peer that drops
-        # off mid-build holds its connection until TCP keepalive gives up,
-        # about 2 hours (triskaidekaphile docs/research/simulator.md,
-        # question 3). Keepalives are ssh's own, answered by sshd, so a
-        # build that prints nothing for an hour is not cut.
-        programs.ssh.extraConfig = lib.concatMapStrings (peer: ''
-          Host ${peer.address}
-            ServerAliveInterval 15
-            ServerAliveCountMax 4
-        '') (lib.attrValues peers);
 
         # A client keeping a member awake while it has builds there reaches it
         # over ssh, which logind counts as neither a local nor an active
@@ -232,6 +259,7 @@
             AccuracySec = "1s";
           };
         };
-      };
+      })
+      ];
     };
 }
