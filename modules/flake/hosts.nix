@@ -68,10 +68,16 @@ in
                 default = false;
                 description = "Someone's desktop: triskaidekaphile lends it only what its owner leaves idle (a spare, not a store), and its owner can stop builds there with `triskaidekaphile nah`.";
               };
+              # On for every member since triskaidekaphile 0a68588: callisto
+              # went first (22ec23b6), and the one thing against it, h2
+              # ending the connection under chatty build logs, is fixed. A
+              # grpc connection opens in ~25 ms against ~390 over ssh-ng, and
+              # an ssh burst at a run's start once lost saturn to sshd's
+              # MaxStartups (triskaidekaphile docs/explanation/grpc.md).
               grpc = lib.mkOption {
                 type = lib.types.bool;
-                default = false;
-                description = "Also serve the store over nix-grpc-store's gRPC daemon (modules/networking/build-pool.nix), for clients that dial grpc:// instead of ssh-ng://.";
+                default = true;
+                description = "Also serve the store over nix-grpc-store's gRPC daemon (modules/networking/build-pool.nix), which triskaidekaphile on the other members dials (grpc://) instead of ssh-ng://.";
               };
               # Doubles as the client identity: the daemon (root) authenticates
               # with the host key, so there's no builder keypair to provision.
