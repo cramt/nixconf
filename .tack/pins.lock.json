@@ -47,7 +47,7 @@
     "stylix": "github:nix-community/stylix",
     "tack": "github:manic-systems/tack",
     "terranix": "github:cramt/terranix/provider-schemas",
-    "triskaidekaphile": "github:solemn-simulacrum/triskaidekaphile",
+    "triskaidekaphile": "github:cramt/triskaidekaphile",
     "vintagestory-nix": "git+https://codeberg.org/PierreBorine/vintagestory-nix",
     "vixen-zed": "github:bearcove/vixen-zed",
     "winapps": "github:winapps-org/winapps",
@@ -550,11 +550,11 @@
   },
   "triskaidekaphile": {
     "type": "github",
-    "owner": "solemn-simulacrum",
+    "owner": "cramt",
     "repo": "triskaidekaphile",
-    "rev": "ce8cf219140af49eaadbd71e0db2b6702c89ad19",
-    "narHash": "sha256-5OnTE9KVN5QhMyinfam+vWBaKkUUH4QulX8TXeymG9s=",
-    "lastModified": 1797339043,
+    "rev": "352b3d801fa30a4387bb316a9a9fa0a6de4ff92e",
+    "narHash": "sha256-0+cLSoEVLFJGgKxxZ+mII45kqRRWIPfE5rHabVW8Yug=",
+    "lastModified": 1797445051,
     "public": true
   },
   "vintagestory-nix": {

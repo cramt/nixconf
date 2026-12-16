@@ -371,7 +371,7 @@ url = "github:Mic92/nix-grpc-store"
 # triskaidekaphile: the build scheduler (programs.triskaidekaphile in
 # modules/networking/build-pool.nix). Tracks main: it is ours and moving.
 [inputs.triskaidekaphile]
-url = "github:solemn-simulacrum/triskaidekaphile"
+url = "github:cramt/triskaidekaphile"
 
 # iets with the derivation feed (IETS_DRV_FEED) and `tri`, iets' `nix` with
 # triskaidekaphile as the build backend (modules/networking/build-pool.nix).
