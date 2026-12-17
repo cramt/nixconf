@@ -175,6 +175,7 @@ deploy *names:
       # "false" when tri's build failed and deploy-rs built with nix after
       # all: such a deploy is neither builder's number
       tri_ok=-
+      prewarm=
       if [ "$builder" = tri ]; then
         # The profiles deploy-rs is about to ask for, built first. A failure
         # here isn't the deploy's: deploy-rs builds whatever is still missing.
@@ -182,6 +183,12 @@ deploy *names:
         profiles=()
         for h in "${hosts[@]}"; do profiles+=(".#deploy.nodes.$h.profiles.system.path"); done
         tri_ok=true
+        # deploy-rs's evaluations of the same hosts, run during the build so
+        # deploy-rs's own hit iets' cache (see deploy-rs-nix.sh). Only the
+        # cache sees what it does.
+        if command -v tri-deploy-rs-nix >/dev/null; then
+          tri-deploy-rs-nix --prewarm .#deploy "${hosts[@]}" >/dev/null 2>&1 & prewarm=$!
+        fi
         # tri hands any failure to the real nix by itself; here deploy-rs
         # does that, so tri_ok stays a fact about iets and triskaidekaphile
         IETS_NIX_FALLBACK=never TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v "${profiles[@]}" \
@@ -199,9 +206,11 @@ deploy *names:
         ln -s "$(command -v tri-deploy-rs-nix || command -v tri)" "$shimdir/nix"
         # a tri from before its nix mode would fail deploy-rs outright
         if TRI_REAL_NIX="$(command -v nix)" "$shimdir/nix" --version >/dev/null 2>&1; then
-          shim=(env TRI_REAL_NIX="$(command -v nix)" PATH="$shimdir:$PATH")
+          shim=(env TRI_REAL_NIX="$(command -v nix)" TRI_DEPLOY_HOSTS="${hosts[*]}" PATH="$shimdir:$PATH")
         fi
       fi
+      # deploy-rs's first evaluations would only repeat one still going
+      [ -z "$prewarm" ] || wait "$prewarm" || true
       "${shim[@]}" nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
         --fallback --max-jobs "$jobs" --cores {{cores}} || { failed+=("hosts"); ok=false; }
       t2=$(date +%s.%N)
