@@ -38,6 +38,19 @@
           home.pointerCursor.enable = true;
         };
       })
+      {
+        # Discord is Phoenix with no client mod (hm-features/discord-phoenix.nix),
+        # so stylix's Discord themes have nothing to load them. Off on every
+        # host, not just graphical ones: the nixcord target reads nixcord's
+        # legacy discord.{vencord,equicord}.enable, which have no default
+        # since nixcord 808b414 and fail eval wherever nixcord is imported.
+        # Back on if we ever set discord.phoenix.clientMod.
+        stylix.targets = {
+          nixcord.enable = false;
+          vencord.enable = false;
+          vesktop.enable = false;
+        };
+      }
       ({ lib, config, ... }: {
         config = lib.mkIf (config.stylix.enable && config.programs.neovide.enable) {
           stylix.targets.neovide.enable = lib.mkForce false;
