@@ -298,12 +298,14 @@ follows = { chipsmith = "chipsmith", agilex5-re = "chipsmith/agilex5-re" }
 url = "github:serokell/deploy-rs"
 group = "tooling"
 
-# Cloudflare infra as Nix (infra/, applied by `just deploy`). The fork's
-# provider-schemas branch types every resource against the provider's own
-# schema, so a typo fails at eval instead of at plan.
-# Back to github:terranix/terranix once that lands upstream.
+# Cloudflare infra as Nix (infra/, applied by `just deploy`). lib.tf.provider
+# types every resource against the provider's own schema, so a typo fails at
+# eval instead of at plan (upstream since terranix/terranix#178).
+# On the fork's empty-nested-types branch because upstream's schema split
+# crashes on cloudflare's attribute-less nested types (`everyone = { }`).
+# Back to github:terranix/terranix once that fix merges upstream.
 [inputs.terranix]
-url = "github:cramt/terranix/provider-schemas"
+url = "github:cramt/terranix/empty-nested-types"
 group = "tooling"
 
 # progress-engine — exact draw-probability tests for decklists, and the

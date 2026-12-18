@@ -47,7 +47,7 @@
     "rusty-teams": "github:danieldaeschle/rusty-teams",
     "stylix": "github:nix-community/stylix",
     "tack": "github:manic-systems/tack",
-    "terranix": "github:cramt/terranix/provider-schemas",
+    "terranix": "github:cramt/terranix/empty-nested-types",
     "triskaidekaphile": "github:cramt/triskaidekaphile",
     "vintagestory-nix": "git+https://codeberg.org/PierreBorine/vintagestory-nix",
     "vixen-zed": "github:bearcove/vixen-zed",
@@ -553,9 +553,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "terranix",
-    "rev": "88f12ec4e867c020cfbea58c49dd68d694d97edf",
-    "narHash": "sha256-LGcrtew5d+OKdMbiDnNbIgzYGzPVwBW9AI13dCyVj1o=",
-    "lastModified": 1794994012,
+    "rev": "980a523697b9d01a2ea081c2528346e1399d266b",
+    "narHash": "sha256-8ge8vuiBfhrVeDqZc/9/xkd0wsiEsyDG8x1VC6vDYIk=",
+    "lastModified": 1797592591,
     "public": true
   },
   "treefmt-nix": {
