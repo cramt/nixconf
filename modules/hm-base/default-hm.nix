@@ -10,6 +10,7 @@
       inputs.nvf.homeModules.default
       inputs.cosmic-manager.homeManagerModules.cosmic-manager
       inputs.zen-browser.homeModules.beta
+      inputs.nixcord.homeModules.nixcord
       inputs.hyprshell.homeModules.hyprshell
       # niri-flake's homeModules.config is injected into home-manager.sharedModules
       # by its nixosModule (see modules/desktop/niri.nix); importing it here too

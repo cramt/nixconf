@@ -387,3 +387,12 @@ url = "github:solemn-simulacrum/iets/tri"
 [inputs.rusty-teams]
 url = "github:danieldaeschle/rusty-teams"
 group = "desktop"
+
+# Discord Phoenix (the native Rust client) with Vendicated's
+# DiscordPhoenixPatcher account-gate patch, via its HM module
+# (modules/hm-features/discord-phoenix.nix). It splits nixpkgs into a module
+# one and a package one (unstable); both take ours so the eval fetches one.
+[inputs.nixcord]
+url = "github:4evy/nixcord"
+group = "desktop"
+follows = { nixpkgs-packages = "nixpkgs", nixpkgs-ci = "nixpkgs", home-manager = "home-manager" }

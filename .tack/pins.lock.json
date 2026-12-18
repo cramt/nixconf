@@ -32,6 +32,7 @@
     "nix-index-database": "github:Mic92/nix-index-database",
     "nix-src": "github:DeterminateSystems/nix-src",
     "nixarr": "github:nix-media-server/nixarr",
+    "nixcord": "github:4evy/nixcord",
     "nixos-fpga": "github:A-H-Technology/nixos-fpga",
     "nixos-raspberrypi": "github:nvmd/nixos-raspberrypi/nixos-unstable",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
@@ -382,6 +383,15 @@
     "rev": "8bbadb5c4ccb3e06ce58b8517997c7633db7a51d",
     "narHash": "sha256-EYipnmyn3N5VxWUHv4S+xIUsPpXIcX2vTW5LyhNEUhc=",
     "lastModified": 1795431942,
+    "public": true
+  },
+  "nixcord": {
+    "type": "github",
+    "owner": "4evy",
+    "repo": "nixcord",
+    "rev": "5c25b826e78f880daf2b3c26a36bebec3f89b035",
+    "narHash": "sha256-AYlZ9MZQf4XsMcwdysqikHm/nOx0fxH8MtSCDESAkuE=",
+    "lastModified": 1797576384,
     "public": true
   },
   "nixos-fpga": {
