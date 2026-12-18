@@ -509,8 +509,8 @@
     "narHash": "sha256-36R2EmHGmBeV716Au00MlA5Jwnf3nPrmLb2u4BNghdQ=",
     "lastModified": 1796772142,
     "patched": {
-      "path": "/nix/store/5ysg92f5nq7y4vbagkhhnzr8ral9wrka-source",
-      "narHash": "sha256-H2dR73KfgvHktQADcdgmqgK3sdVX+ACDUGiD7jHKtM4=",
+      "path": "/nix/store/d7njlkk2b9mg1qprivl73gpjq4gwh24z-source",
+      "narHash": "sha256-q6RHYbgcBkOGjrAO8BB+K6VJKZDHYlbjIPxfZM2JCCQ=",
       "lastModified": 1796772142,
       "patches": [
         {
@@ -519,16 +519,9 @@
           "file": "patches/stylix/pr-2497.patch",
           "sha256": "ce3620c8a418ad1d7383b1b22541469c2691e8fc42d2eb0f7a6f307971aa6eb7",
           "head": "82c8e1e4981881c0629880645f95aecb189bb31f"
-        },
-        {
-          "source": "https://github.com/nix-community/stylix/pull/2586",
-          "url": "https://github.com/nix-community/stylix/pull/2586",
-          "file": "patches/stylix/pr-2586.patch",
-          "sha256": "33a30528cb2bb9cbeeb274fa5e0d3066e8c39cdb300818fe811b48a9ee47866e",
-          "head": "646b154b4c9a0a92962e8e5ba6b948707d7ac062"
         }
       ],
-      "diff": "31daa5371b1edd1d9f62c18c95e4aec513085d81967392b2519af777a5e62f8a"
+      "diff": "478f991a9885d5a43497b65c6a39d74e07f4e23b87954e6793fe529fc9025745"
     }
   },
   "systems": {
