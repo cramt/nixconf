@@ -176,7 +176,13 @@
           ++ cfg.apps;
       };
 
-      systemd.user.services.sunshine.serviceConfig.ExecStartPre = lib.getExe seed;
+      systemd.user.services.sunshine = {
+        serviceConfig.ExecStartPre = lib.getExe seed;
+        # A NixOS user unit starts in every user manager with a graphical
+        # session, GDM's greeter included, where it can't read the secrets
+        # and fails every boot.
+        unitConfig.ConditionUser = cfg.user;
+      };
 
       # Not networking.interfaces.<if>.wakeOnLan: its .link file matches on
       # OriginalName, which is the kernel's eth0, never the predictable name it

@@ -221,7 +221,7 @@ group = "core"
 url = "github:nix-community/stylix"
 group = "desktop"
 follows = { gnome-shell = "gnome-shell" }
-patches = ["https://github.com/nix-community/stylix/pull/2497"]
+patches = ["https://github.com/nix-community/stylix/pull/2497", "https://github.com/nix-community/stylix/pull/2586"]
 
 # Stylix fetches gnome-shell's sass sources to build the themed gresource that
 # GDM's greeter uses (saturn and mars run gdm), so this tarball is pulled
@@ -298,12 +298,14 @@ follows = { chipsmith = "chipsmith", agilex5-re = "chipsmith/agilex5-re" }
 url = "github:serokell/deploy-rs"
 group = "tooling"
 
-# Cloudflare infra as Nix (infra/, applied by `just deploy`). The fork's
-# provider-schemas branch types every resource against the provider's own
-# schema, so a typo fails at eval instead of at plan.
-# Back to github:terranix/terranix once that lands upstream.
+# Cloudflare infra as Nix (infra/, applied by `just deploy`). lib.tf.provider
+# types every resource against the provider's own schema, so a typo fails at
+# eval instead of at plan (upstream since terranix/terranix#178).
+# On the fork's empty-nested-types branch because upstream's schema split
+# crashes on cloudflare's attribute-less nested types (`everyone = { }`).
+# Back to github:terranix/terranix once that fix merges upstream.
 [inputs.terranix]
-url = "github:cramt/terranix/provider-schemas"
+url = "github:cramt/terranix/empty-nested-types"
 group = "tooling"
 
 # progress-engine — exact draw-probability tests for decklists, and the
@@ -387,3 +389,12 @@ url = "github:solemn-simulacrum/iets/tri"
 [inputs.rusty-teams]
 url = "github:danieldaeschle/rusty-teams"
 group = "desktop"
+
+# Discord Phoenix (the native Rust client) with Vendicated's
+# DiscordPhoenixPatcher account-gate patch, via its HM module
+# (modules/hm-features/discord-phoenix.nix). It splits nixpkgs into a module
+# one and a package one (unstable); both take ours so the eval fetches one.
+[inputs.nixcord]
+url = "github:4evy/nixcord"
+group = "desktop"
+follows = { nixpkgs-packages = "nixpkgs", nixpkgs-ci = "nixpkgs", home-manager = "home-manager" }

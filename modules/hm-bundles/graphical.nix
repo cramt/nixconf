@@ -14,7 +14,7 @@
         ghostty.enable = true;
         cosmic.enable = true;
         mako.enable = true;
-        vesktop.enable = true;
+        discord-phoenix.enable = true;
         zed.enable = true;
         zen.enable = true;
         network-manager-applet.enable = true;

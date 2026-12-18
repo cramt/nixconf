@@ -87,6 +87,12 @@
           # activation killed Steam mid-game. The new unit gets picked up at the
           # next login instead.
           restartIfChanged = false;
+          # A NixOS user unit runs in every user manager that reaches
+          # graphical-session.target, and GDM's greeter (gdm-greeter) does. So
+          # Steam also booted on the login screen, grabbed the controllers there
+          # (rumbling them), then again in the real session. "|" makes these
+          # triggering conditions: any one home user matches.
+          unitConfig.ConditionUser = map (u: "|${u}") (lib.attrNames config.myNixOS.home-users);
           serviceConfig = {
             # Ordering alone relies on graphical-session.target implying a
             # *usable* X display, which isn't something the target actually

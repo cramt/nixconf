@@ -2,10 +2,8 @@
   hmModules.features.sway = { config, lib, pkgs, ... }: let
     cfg = config.myHomeManager;
     mod = "Mod4";
-    killVesktop = (import ../../../scripts/kill_vesktop.nix) { inherit pkgs; };
     mkRunIfNoMedia = name: cmd: "${pkgs.writeShellScriptBin name ''
       if [[ "$(${pkgs.playerctl}/bin/playerctl status)" != "Playing" ]] && [[ "$XDG_CURRENT_DESKTOP" == "sway" ]]; then
-        ${killVesktop}/bin/kill_vesktop
         ${cmd}
       fi
     ''}/bin/${name}";
