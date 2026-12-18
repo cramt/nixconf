@@ -1,3 +1,88 @@
+diff --git a/modules/discord/meta.nix b/modules/discord/meta.nix
+--- a/modules/discord/meta.nix
++++ b/modules/discord/meta.nix
+@@ -2,7 +2,7 @@
+   name = "Discord";
+   homepage = {
+     Discord = "https://discordapp.com";
+-    Nixcord = "https://github.com/KaylorBen/nixcord";
++    Nixcord = "https://github.com/4evy/nixcord";
+     Vencord = "https://github.com/Vendicated/Vencord";
+     Vesktop = "https://github.com/Vencord/Vesktop";
+   };
+@@ -13,11 +13,11 @@
+ 
+     The Vencord, Vesktop, and Nixcord targets use built-in Home Manager options,
+     while the Nixcord target leverages
+-    [github:KaylorBen/nixcord](https://github.com/KaylorBen/nixcord).
++    [github:4evy/nixcord](https://github.com/4evy/nixcord).
+ 
+     > [!IMPORTANT]
+     > The Nixcord target will have no effect unless Nixcord is properly
+-    > [imported](https://github.com/KaylorBen/nixcord?tab=readme-ov-file#how-to-use-nixcord)
++    > [imported](https://github.com/4evy/nixcord#home-manager-quickstart)
+     > into your configuration.
+   '';
+ }
+diff --git a/modules/discord/nixcord.nix b/modules/discord/nixcord.nix
+--- a/modules/discord/nixcord.nix
++++ b/modules/discord/nixcord.nix
+@@ -1,11 +1,5 @@
+ mkTarget:
+-{
+-  lib,
+-  config,
+-  pkgs,
+-  options,
+-  ...
+-}:
++{ lib, options, ... }:
+ mkTarget {
+   name = "nixcord";
+   humanName = "Nixcord";
+@@ -26,36 +20,15 @@
+   config = import ./common/theme-elements.nix "nixcord" ++ [
+     (
+       { cfg }:
+-      let
+-        inherit (config.programs) nixcord;
+-
+-        writePath =
+-          name:
+-          lib.mkMerge [
+-            (lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin || config.xdg.enable) {
+-              xdg.configFile."${name}/themes/stylix.theme.css".text =
+-                cfg.themeBody + cfg.extraCss;
+-            })
+-            (lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && !config.xdg.enable) {
+-              home.file."Library/Application Support/${name}/themes/stylix.theme.css".text =
+-                cfg.themeBody + cfg.extraCss;
+-            })
+-          ];
+-      in
+       lib.mkIf
+         (cfg.themeBody != import ./common/theme-header.nix || cfg.extraCss != "")
+         (
+-          lib.optionalAttrs (options.programs ? nixcord) (
+-            lib.mkMerge [
+-              (lib.mkIf nixcord.discord.enable (writePath "Vencord"))
+-              (lib.mkIf nixcord.vesktop.enable (writePath "vesktop"))
+-              (lib.mkIf (nixcord.discord.equicord.enable && nixcord.discord.enable) (
+-                writePath "Equicord"
+-              ))
+-              (lib.mkIf nixcord.equibop.enable (writePath "equibop"))
+-              { programs.nixcord.config.enabledThemes = [ "stylix.theme.css" ]; }
+-            ]
+-          )
++          lib.optionalAttrs (options.programs ? nixcord) {
++            programs.nixcord.config = {
++              themes.stylix = cfg.themeBody + cfg.extraCss;
++              enabledThemes = [ "stylix.css" ];
++            };
++          }
+         )
+     )
+   ];
 diff --git a/modules/neovim/nvf.nix b/modules/neovim/nvf.nix
 --- a/modules/neovim/nvf.nix
 +++ b/modules/neovim/nvf.nix
