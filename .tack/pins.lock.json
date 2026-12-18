@@ -432,27 +432,27 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "noctalia-shell",
-    "rev": "eb5fdb2fbfef43e19ff10a534484e714e583844b",
-    "narHash": "sha256-WxQqawv1izGMi0lyIfLq/+siSynPmP8s6yaB5VqXN44=",
-    "lastModified": 1797479851,
+    "rev": "0018fbb1cc287f9d1a96d5e678b6e97db536d99b",
+    "narHash": "sha256-fZ+PYHkKYtkPn10XNxlVYh6Zdl2kbsWQeccfJKEp4Ns=",
+    "lastModified": 1797547048,
     "public": true
   },
   "nur": {
     "type": "github",
     "owner": "nix-community",
     "repo": "NUR",
-    "rev": "5722d96ef57a12cb47e155d5b147186a5b13805b",
-    "narHash": "sha256-ior0mQViFz5VTZZmh7nd+JkhfyprPQoV0Rcx6zObXOk=",
-    "lastModified": 1797543955,
+    "rev": "91492fcac2f8ca67ae376d41bdf5ea7c93dc0291",
+    "narHash": "sha256-2rP37aiMC1nP9tFX0H2gGo/HOVc83IW/oDgZzKynFxk=",
+    "lastModified": 1797571786,
     "public": true
   },
   "nvf": {
     "type": "github",
     "owner": "notashelf",
     "repo": "nvf",
-    "rev": "c2d5258cae20e5a6f169ada6134254d4e3a1cbf5",
-    "narHash": "sha256-Ry0Lzt7H4LC0WBYsu9+xAKq2ZSNGyxxypvFEzWW+hGU=",
-    "lastModified": 1797539720,
+    "rev": "4c963ff4b6daef0ea57fe6a2e10ebc9e5b07e9d6",
+    "narHash": "sha256-FLakDeFqDwIC3eVns09p7IZgRsb3RhBaRRDr1aXnC/s=",
+    "lastModified": 1797563930,
     "public": true
   },
   "probe-rs-rules": {
@@ -486,9 +486,9 @@
     "type": "github",
     "owner": "danieldaeschle",
     "repo": "rusty-teams",
-    "rev": "5adf631c4c2703baf33131d033a198c4ea0cd2bf",
-    "narHash": "sha256-bsP6sXf+SDYdjnBD80rcPjuvR8yNNFW/IlkOgd1857g=",
-    "lastModified": 1797545480,
+    "rev": "cec46fb73b0317148d920815249248471908c448",
+    "narHash": "sha256-i5HI0uAULnmOC7TcytLVhfSTPUsUJhwEZGBwqGn2wEk=",
+    "lastModified": 1797563638,
     "public": true
   },
   "stylix": {
@@ -599,9 +599,9 @@
     "type": "github",
     "owner": "0xc000022070",
     "repo": "zen-browser-flake",
-    "rev": "4e50f8583c504ec76f270d7ad481f6e63ada0b30",
-    "narHash": "sha256-MjWVhhPcmJ4XR01ZtWt2qhhk7b/wcNjwQWZZK71N4Xk=",
-    "lastModified": 1797404252,
+    "rev": "39d32b6d85a017ded83395cf74b350c4589cdf1b",
+    "narHash": "sha256-orxftB6R2Y8RGMtcNyvl6rDz81o6MlTXODvMnaL+CqM=",
+    "lastModified": 1797556629,
     "public": true
   }
 }
