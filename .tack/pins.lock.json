@@ -199,9 +199,9 @@
     "type": "github",
     "owner": "schembriaiden",
     "repo": "helium-browser-nix-flake",
-    "rev": "5a81ab60290a382abe2cd0d2c2e790facce02b99",
-    "narHash": "sha256-VgDrPUfRdtx7UpoYXPK8xEobi+NBKMQFDYopXfyLO2Y=",
-    "lastModified": 1797484884,
+    "rev": "4166bc4dcc5468aace6e279b5b90fe3765e204d0",
+    "narHash": "sha256-JF1ecclZ4c9Ttkzw7O7Ne+NZGm2C74OaVBpD+dgXxaU=",
+    "lastModified": 1797655202,
     "public": true
   },
   "hestia": {
@@ -271,18 +271,18 @@
     "type": "github",
     "owner": "numtide",
     "repo": "llm-agents.nix",
-    "rev": "cac0ee68c48dd2150f1a73b99875a6603797bb2d",
-    "narHash": "sha256-miRnngdAhJHAImw8uicFHO5ouOFak2TzcCpWqlVa1Zk=",
-    "lastModified": 1797630822,
+    "rev": "9343ca96b1da1a6b6b8674b2c004cbbfdb0799aa",
+    "narHash": "sha256-nYrFcALpeVbhKBiIHAhUuQfiTJlF3mnRADLXWe1F6vw=",
+    "lastModified": 1797656252,
     "public": true
   },
   "m365-copilot-proxy": {
     "type": "github",
     "owner": "cramt",
     "repo": "m365-copilot-proxy",
-    "rev": "5962adf33fdf4e526a2d5b17bddc448a59de87d7",
-    "narHash": "sha256-Y1ZA/ec3q+uJDs6n/4kYxsatPL/oZ81sJagwBhBffOA=",
-    "lastModified": 1797526501,
+    "rev": "63fa4b9e2e233d1bd16c602b205966846004e404",
+    "narHash": "sha256-iFROxjgAprOA37wcGM2lRvUw4+uUZ+5EZcZMYa+UdKY=",
+    "lastModified": 1797648247,
     "public": true
   },
   "mattpocock-skills": {
@@ -388,9 +388,9 @@
     "type": "github",
     "owner": "4evy",
     "repo": "nixcord",
-    "rev": "8374013deed12965a754d1f516f990b5d028a4ee",
-    "narHash": "sha256-wzX+2OkAmlYKU4j4RyjXq9q3S0qm1Ourh060Y6j10/Q=",
-    "lastModified": 1797628684,
+    "rev": "028f2d1f7c5d9fbab1caca26945fba78e6ee680a",
+    "narHash": "sha256-dXnExWu7OuJTD48w9ccYjLa3tHKzK/Wjyw8JtQy3k/s=",
+    "lastModified": 1797650280,
     "public": true
   },
   "nixos-fpga": {
@@ -442,18 +442,18 @@
     "type": "github",
     "owner": "noctalia-dev",
     "repo": "noctalia-shell",
-    "rev": "c72e80d267182fa1db79b044cdcaaa4f8478c83c",
-    "narHash": "sha256-XxGHhwanUeKB9OISV7sD/wpxf/9VlK4I/mIZHasafo8=",
-    "lastModified": 1797630277,
+    "rev": "f112674cda76c294a3da93e67d20f1453da1382d",
+    "narHash": "sha256-5VMOWxiS8Qb+ZV8koliklYXhFen7zaafvR1u0BnNoW4=",
+    "lastModified": 1797647384,
     "public": true
   },
   "nur": {
     "type": "github",
     "owner": "nix-community",
     "repo": "NUR",
-    "rev": "db2f8dd93c547eb08b98bafeb49a1092433c9ebe",
-    "narHash": "sha256-9TphHpvWKTgNLtxGEqiY5UTSeuWfUhBDOBqWHznr1IU=",
-    "lastModified": 1797630272,
+    "rev": "f115517c309871800da09e909f16190f5f253205",
+    "narHash": "sha256-rQMfyfH5cLQLiHhi5dPPLrIaYXyCGRr5CN4sQ8YAOeQ=",
+    "lastModified": 1797657493,
     "public": true
   },
   "nvf": {
@@ -478,9 +478,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "progress-engine",
-    "rev": "7174cc850243fbbb4d1a05d2425992a50d034f35",
-    "narHash": "sha256-OSS3qQmxkOKqBNsWj7/8vZwaDpNPvD6LufBYYRe6no0=",
-    "lastModified": 1797629862,
+    "rev": "65cc7dd0c5376b06aae9f848eabe2d443cc3d8c2",
+    "narHash": "sha256-bh+sQw6swNW4bXO//ZkrHinrzcapsCi8xw/QPrHCBiE=",
+    "lastModified": 1797657268,
     "public": true
   },
   "quadlet-nix": {
@@ -496,9 +496,9 @@
     "type": "github",
     "owner": "danieldaeschle",
     "repo": "rusty-teams",
-    "rev": "a8f07667d38492c6b081aac6666891fd49d66626",
-    "narHash": "sha256-heD++MPNiypmsEnUyHdEGwnqquHH/EMfq71Jj6hXHl4=",
-    "lastModified": 1797630035,
+    "rev": "4e398374ca34db69fff8e927ba8980fbc5589c21",
+    "narHash": "sha256-G8ejXoVUFJur2wtFiPKzjeG2NlhLPVuh8j3iYoDkPPw=",
+    "lastModified": 1797653888,
     "public": true
   },
   "stylix": {
@@ -609,9 +609,9 @@
     "type": "github",
     "owner": "0xc000022070",
     "repo": "zen-browser-flake",
-    "rev": "2e27449e3ca1550adde849956ac91284d6c13a1b",
-    "narHash": "sha256-N9EsT9fDfc4i9XtcPgtedXXsgvvCHXayUJEZDqlxlEQ=",
-    "lastModified": 1797605202,
+    "rev": "1c7bcb5438d054a4b617b4ec66243a1f74fa1b20",
+    "narHash": "sha256-mJpY8usW1BSEApaM87T8qPTCXXkeQBxUvCUh9eKEnhg=",
+    "lastModified": 1797653390,
     "public": true
   }
 }
