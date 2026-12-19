@@ -104,6 +104,58 @@ in {
   # Decode + log machine-check exceptions into human-readable form (which DIMM,
   # which error) and track corrected-error counts. Diagnosing CPU/RAM MCEs.
   hardware.rasdaemon.enable = true;
+
+  # The RX 7800 XT's GC 11.0.3 command-processor firmware, pinned to its last version before
+  # linux-firmware e8c258ab (2026-08-10). That update and the two after it (9da487d0, cc6d98c1)
+  # match the GC 11.0.0 ones AMD reverted twice for gfx ring hangs in games ("Illegal opcode in
+  # command stream", MES failing RESET, MODE1 reset, VRAM lost:
+  # https://gitlab.freedesktop.org/drm/amd/-/work_items/5711, .../5884). The 11.0.3 ones were
+  # never reverted, and saturn hung the same way under PengVIn every 1-2 hours. Drop this once
+  # linux-firmware reverts or fixes GC 11.0.3, or if the hangs come back with it in place.
+  hardware.firmware = lib.mkBefore [
+    (let
+      rev = "4d370ad31dcff9297367e361cdb5b24f16fe7b38";
+      blob = name: hash:
+        pkgs.fetchurl {
+          url = "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/${rev}/amdgpu/${name}";
+          inherit hash;
+        };
+    in
+      pkgs.runCommand "gc_11_0_3-firmware-pre-20260810" {} ''
+        d=$out/lib/firmware/amdgpu
+        mkdir -p $d
+        cp ${blob "gc_11_0_3_me.bin" "sha256-I9b8c64hg2YeiawbDICt8M5Q3PiY14n82MC5+3ogiH0="} $d/gc_11_0_3_me.bin
+        cp ${blob "gc_11_0_3_mec.bin" "sha256-ONeuJlt5AHF5D2BC3d/G6dAGz+zoGIXRbCh8RH7V4rw="} $d/gc_11_0_3_mec.bin
+        cp ${blob "gc_11_0_3_mes1.bin" "sha256-R2qk0at9ayQCr6dTgVwWAVd9d0PNn39BbF1/s47tt90="} $d/gc_11_0_3_mes1.bin
+        cp ${blob "gc_11_0_3_mes_2.bin" "sha256-Q0Odqqr/nCiNjP3emp5KIPGyakZIWR1AH8fXQOlaoAU="} $d/gc_11_0_3_mes_2.bin
+        cp ${blob "gc_11_0_3_pfp.bin" "sha256-fegs+bguACit5XfCTS8p4WuLWixlOZAJmPR6kPqXPfs="} $d/gc_11_0_3_pfp.bin
+      '')
+  ];
+
+  # Keep every GPU crash dump. On a hang amdgpu leaves its state in a root-only devcoredump that
+  # goes once read or after a while, and PengVIn's own grab of it needs a sudo password it doesn't
+  # have. These are for the RDNA3 gfx ring timeouts under PengVIn (Illegal opcode, MES RESET
+  # failing, MODE1 reset, VRAM lost) that take cosmic-comp down with the game.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="devcoredump", TAG+="systemd", ENV{SYSTEMD_WANTS}+="devcoredump-save@%k.service"
+  '';
+  systemd.services."devcoredump-save@" = {
+    description = "Save device coredump %i";
+    serviceConfig.Type = "oneshot";
+    scriptArgs = "%i";
+    path = [pkgs.coreutils];
+    script = ''
+      dev=/sys/class/devcoredump/$1
+      dir=/var/lib/devcoredump
+      install -d -m 0755 "$dir"
+      driver=$(basename "$(readlink -f "$dev/failing_device/driver")")
+      out="$dir/$(date +%Y%m%d-%H%M%S)-$driver.devcoredump"
+      cat "$dev/data" > "$out"
+      chmod 0644 "$out"
+      # Writing anything frees the kernel's copy.
+      echo 1 > "$dev/data"
+    '';
+  };
   boot.extraModprobeConfig = ''
     options usbhid mousepoll=2
     options snd-intel-dspcfg dsp_driver=1
