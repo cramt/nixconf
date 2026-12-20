@@ -16,6 +16,7 @@
     "helium-browser": "github:schembriaiden/helium-browser-nix-flake",
     "hestia": "github:Mic92/hestia-beta/v4.0.0-beta.3",
     "home-manager": "github:nix-community/home-manager",
+    "hyperbox": "github:daedlock/hyperbox",
     "hyprshell": "github:H3rmt/hyprshell",
     "iets": "github:numtide/iets",
     "iets-tri": "github:solemn-simulacrum/iets/tri",
@@ -220,6 +221,15 @@
     "rev": "24e60be4c1e46ad242ef55631be1eabcb5f4065e",
     "narHash": "sha256-QaGnMLLsQ5OAAZmbvCPVN3gzJbgQKctlXnc/ObujPvY=",
     "lastModified": 1796790674,
+    "public": true
+  },
+  "hyperbox": {
+    "type": "github",
+    "owner": "daedlock",
+    "repo": "hyperbox",
+    "rev": "b5c09b282f061ce116d18b3e07cd1dd9ba3a6acd",
+    "narHash": "sha256-OfHIS9dBs9f07Ii/9N4WKDdJv9VsjPvGN3OCsay4Bnc=",
+    "lastModified": 1797699997,
     "public": true
   },
   "hyprshell": {

@@ -398,3 +398,11 @@ group = "desktop"
 url = "github:4evy/nixcord"
 group = "desktop"
 follows = { nixpkgs-packages = "nixpkgs", nixpkgs-ci = "nixpkgs", home-manager = "home-manager" }
+
+# Hyperbox, a Rust/Qt email client (myHomeManager.hyperbox, saturn and mars).
+[inputs.hyperbox]
+url = "github:daedlock/hyperbox"
+group = "desktop"
+
+[inputs.hyperbox.follows]
+nixpkgs = "nixpkgs"
