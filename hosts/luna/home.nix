@@ -10,6 +10,12 @@
   myHomeManager = {
     bundles.general.enable = true;
     bundles.development.enable = true;
+    # Mail and calendar for the T3 Code agents here, signed in from a desktop with
+    # `hyperbox-remote-setup luna`.
+    hyperbox = {
+      enable = true;
+      headless.enable = true;
+    };
     hyprland = {
       enable = false;
       exec = "firefox --kiosk https://example.com";
