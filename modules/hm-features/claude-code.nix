@@ -326,7 +326,7 @@
           command = lib.getExe pkgs.context7-mcp;
           args = [];
         };
-      };
+      } // cfg.mcpServers;
     };
     mergeJson = file: declared: ''
       f=${file}
@@ -400,6 +400,19 @@
         description = "A checklist for Claude on Windows to verify a defenestrate build with, copied over as ~/.claude/defenestrate-tests.md and named in its CLAUDE.md.";
       };
       outlook.enable = lib.mkEnableOption "Outlook web mail skill + `outlook-browser` CLI (work mailbox via agent-browser)";
+      mcpServers = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule {
+          options = {
+            command = lib.mkOption {type = lib.types.str;};
+            args = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [];
+            };
+          };
+        });
+        default = {};
+        description = "More user-scope stdio MCP servers, from the modules that own them (hyperbox's, say).";
+      };
       agents = lib.mkOption {
         type = lib.types.attrsOf (lib.types.submodule {
           options = {

@@ -145,7 +145,9 @@
           echo "t3code.service is not active; leaving its DB alone" >&2
           exit 0
         }
-        for checkout in ${lib.escapeShellArgs (map (p: checkouts.${p}) cfg.products)}; do
+        # An array, so a single product isn't a one-item loop shellcheck rejects (SC2043).
+        product_checkouts=(${lib.escapeShellArgs (map (p: checkouts.${p}) cfg.products)})
+        for checkout in "''${product_checkouts[@]}"; do
           # The listing fails now and then and passes a moment later (31 of 72
           # ticks on 2026-12-11, with the DB on /pool's HDD at ~50% IO pressure
           # and the server logging "database is locked"), so try three times
