@@ -10,11 +10,13 @@
   myHomeManager = {
     bundles.general.enable = true;
     bundles.development.enable = true;
-    # Mail and calendar for the T3 Code agents here, signed in from a desktop with
-    # `hyperbox-remote-setup luna`.
+    # Mail and calendar for the T3 Code agents here. The profile is a copy of
+    # saturn's (keyring secrets included, 2026-12-20), so it shares saturn's agent
+    # key; `hyperbox-remote-setup luna` from a desktop if it ever needs to sign in.
     hyperbox = {
       enable = true;
       headless.enable = true;
+      mcp.enable = true;
     };
     hyprland = {
       enable = false;

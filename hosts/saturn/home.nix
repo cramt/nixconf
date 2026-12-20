@@ -20,7 +20,10 @@
     helium.enable = true;
     helix.enable = true;
     agentsview.enable = true;
-    hyperbox.enable = true;
+    hyperbox = {
+      enable = true;
+      mcp.enable = true;
+    };
     # Copied into saturn's Windows at each logon (windows.nix, wsl.linux.files).
     claude-code.windows.enable = true;
     # What to check on the next Windows boot; drop it once the report's in.
