@@ -11,8 +11,8 @@
     bundles.general.enable = true;
     bundles.development.enable = true;
     # Mail and calendar for the T3 Code agents here. The profile is a copy of
-    # saturn's (keyring secrets included, 2026-12-20), so it shares saturn's agent
-    # key; `hyperbox-remote-setup luna` from a desktop if it ever needs to sign in.
+    # saturn's (2026-12-20), so it shares saturn's agent key; its keyring secrets
+    # come from 1Password like every host's (hyperbox-secrets-push after a sign-in).
     hyperbox = {
       enable = true;
       headless.enable = true;

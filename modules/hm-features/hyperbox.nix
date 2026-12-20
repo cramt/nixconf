@@ -4,6 +4,9 @@
   # theirs, since Hyperbox refuses a client file anyone else can read.
   googleEnvSecret = user: "hyperboxGoogleEnv-${user}";
   mcpKeySecret = user: "hyperboxMcpKey-${user}";
+  keyringSecret = user: "hyperboxKeyring-${user}";
+  # The keyring's Hyperbox secrets as JSON, {"<account id>": {"<kind>": "<secret>"}}.
+  keyringItem = { vault = "Homelab"; item = "Hyperbox keyring"; field = "keyring"; };
   # Where the headless setup GUI's stand-in xdg-open leaves the consent page URL for
   # hyperbox-remote-setup to pick up over ssh.
   setupUrlFile = ''"$XDG_RUNTIME_DIR/hyperbox-setup-url"'';
@@ -42,6 +45,71 @@ in {
       fi
       exec ${pkgs.gnome-keyring}/bin/gnome-keyring-daemon --foreground --components=secrets --unlock < "$f"
     '';
+
+    # The keyring secrets (IMAP/SMTP app password, Calendar refresh token) are the
+    # part of a profile that changes when someone signs in again, so 1Password holds
+    # them and every host writes them into its keyring, 1Password winning. The rest of
+    # a profile (the accounts and agent rows in its sqlite files) is set up once:
+    # writing it from Nix would mean writing Hyperbox's own schema, which it migrates.
+    # Hyperbox loads credentials before every connect, so a reseed needs no restart.
+    keyringFile = "${secrets.dir}/${keyringSecret config.home.username}";
+    secretTool = "${pkgs.libsecret}/bin/secret-tool";
+    keyringSeed = pkgs.writeShellApplication {
+      name = "hyperbox-keyring-seed";
+      runtimeInputs = [pkgs.jq];
+      text = ''
+        f=${keyringFile}
+        jq -r 'to_entries[] | .key as $a | .value | keys[] | [$a, .] | @tsv' "$f" |
+          while IFS=$'\t' read -r account kind; do
+            # Same attributes as hyperbox-auth's SecretService, so this replaces its item.
+            jq -j --arg a "$account" --arg k "$kind" '.[$a][$k]' "$f" |
+              ${secretTool} store --label="Hyperbox account $account: $kind" \
+                xdg:schema org.hyperbox.Account application hyperbox account "$account" kind "$kind"
+          done
+      '';
+    };
+    # After signing in again, the new secrets go up from the host that signed in.
+    # op-secrets only renders at boot and deploy, so the hosts named get theirs now.
+    secretsPush = pkgs.writeShellApplication {
+      name = "hyperbox-secrets-push";
+      # No _1password-cli here: the desktop app only talks to the setgid wrapper
+      # programs._1password installs (/run/wrappers/bin/op), so it's whichever op is
+      # on PATH.
+      runtimeInputs = with pkgs; [jq gawk coreutils openssh];
+      text = ''
+        # The person's op, never op-secrets' read-only service account.
+        unset OP_SERVICE_ACCOUNT_TOKEN
+        # search prints the attributes only on stderr (libsecret 0.21), so it only
+        # names the items here; lookup gives each secret alone on stdout.
+        # Secrets only ever go through pipes, never argv. A pair is printed as soon as
+        # it's whole: whether the [/N] item headers reach stderr too varies.
+        json=$(while IFS=$'\t' read -r account kind; do
+          ${secretTool} lookup application hyperbox account "$account" kind "$kind" </dev/null |
+            jq -R -s -c --arg a "$account" --arg k "$kind" '{a: $a, k: $k, v: .}'
+        done < <(${secretTool} search --all application hyperbox 2>&1 >/dev/null | awk '
+          /^attribute\.account = / { a = substr($0, 21) }
+          /^attribute\.kind = / { k = substr($0, 18) }
+          a != "" && k != "" { print a "\t" k; a = k = "" }' | sort -u) |
+          jq -s 'reduce .[] as $s ({}; .[$s.a][$s.k] = $s.v)')
+        [ "$json" != "{}" ] || { echo "hyperbox-secrets-push: no Hyperbox secrets in this keyring" >&2; exit 1; }
+
+        vault=${keyringItem.vault} item="${keyringItem.item}" field=${keyringItem.field}
+        if op item get "$item" --vault "$vault" --format json >/dev/null 2>&1; then
+          op item get "$item" --vault "$vault" --format json |
+            jq --arg f "$field" --rawfile v <(printf '%s' "$json") '(.fields[] | select(.label == $f) | .value) = $v' |
+            op item edit "$item" --vault "$vault" >/dev/null
+        else
+          jq -n --arg t "$item" --arg f "$field" --rawfile v <(printf '%s' "$json") \
+            '{title: $t, category: "API_CREDENTIAL", fields: [{id: $f, label: $f, type: "CONCEALED", value: $v}]}' |
+            op item create --vault "$vault" - >/dev/null
+        fi
+        echo "pushed $(jq -r '[.[] | keys[]] | join(", ")' <<<"$json") to op://$vault/$item"
+
+        for host in "$@"; do
+          ssh "root@$host" systemctl restart op-secrets.service && echo "$host: op-secrets re-rendered"
+        done
+      '';
+    };
 
     # Signing in and making agent keys need the GUI, which a headless host only shows
     # over waypipe. The consent page has to open on the desktop end: with no portal and
@@ -110,9 +178,32 @@ in {
     };
     config = lib.mkIf cfg.enable (lib.mkMerge [
       {
-        home.packages = [hyperbox];
+        home.packages = [hyperbox secretsPush];
         home.file.".hyperbox/google.env".source =
           config.lib.file.mkOutOfStoreSymlink "${secrets.dir}/${googleEnvSecret config.home.username}";
+
+        # At login, and whenever op-secrets renders a new value.
+        systemd.user.services.hyperbox-keyring-seed = {
+          Unit = {
+            Description = "Hyperbox's keyring secrets from 1Password";
+            ConditionFileNotEmpty = keyringFile;
+          } // lib.optionalAttrs cfg.headless.enable {
+            Requires = ["hyperbox-keyring.service"];
+            After = ["hyperbox-keyring.service"];
+          };
+          Service = {
+            Type = "oneshot";
+            ExecStart = lib.getExe keyringSeed;
+            # A desktop's keyring comes up with the session, maybe after this.
+            Restart = "on-failure";
+            RestartSec = 10;
+          };
+          Install.WantedBy = ["default.target"];
+        };
+        systemd.user.paths.hyperbox-keyring-seed = {
+          Path.PathChanged = keyringFile;
+          Install.WantedBy = ["default.target"];
+        };
       }
       (lib.mkIf (!cfg.headless.enable) {
         home.packages = [remoteSetup];
@@ -132,7 +223,8 @@ in {
           Unit = {
             Description = "Hyperbox, headless, for agents' MCP";
             Requires = ["hyperbox-keyring.service"];
-            After = ["hyperbox-keyring.service"];
+            Wants = ["hyperbox-keyring-seed.service"];
+            After = ["hyperbox-keyring.service" "hyperbox-keyring-seed.service"];
           };
           Service = {
             ExecStart = "${hyperboxBin} --background";
@@ -161,6 +253,8 @@ in {
   in {
     config.myNixOS.secrets =
       perUser googleEnvSecret "op://Homelab/Hyperbox Google OAuth/googleEnv"
+        (hmUsers (h: h.enable or false))
+      // perUser keyringSecret "op://${keyringItem.vault}/${keyringItem.item}/${keyringItem.field}"
         (hmUsers (h: h.enable or false))
       // lib.mapAttrs' (user: u: lib.nameValuePair (mcpKeySecret user) {
         reference = u.myHomeManager.hyperbox.mcp.key;
