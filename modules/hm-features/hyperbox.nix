@@ -14,7 +14,8 @@ in {
   # The Nix build carries no Google OAuth client (upstream keeps its secret out of the
   # public flake, nix/package.nix), so Google sign-in and Calendar fail without one
   # until it's given its own: a "Desktop app" client in GCP project
-  # lateral-booking-518310-e5, in Testing with alex.cramt@gmail.com as test user.
+  # lateral-booking-518310-e5, published unverified ("In production" since 2026-12-20: in
+  # Testing, Google expires refresh tokens after 7 days). Branding points at cramt.dk.
   # Hyperbox reads it from ~/.hyperbox/google.env (KEY=VALUE lines, mode 600, symlinks
   # followed), which is the 1Password field verbatim.
   hmModules.features.hyperbox = { config, lib, pkgs, ... }: let
