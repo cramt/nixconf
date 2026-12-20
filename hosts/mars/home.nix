@@ -22,6 +22,7 @@
 
     helium.enable = true;
     rusty-teams.enable = true;
+    hyperbox.enable = true;
     helix.enable = true;
     blueman.enable = true;
     firefox.profiles = {
