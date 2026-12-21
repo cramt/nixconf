@@ -3,11 +3,35 @@
 let
   site = import ../../myLib/site.nix;
 in {
-  flake.nixosModules."features.ssh" = { config, lib, ... }: {
+  flake.nixosModules."features.ssh" = { config, lib, ... }: let
+    users = config.myNixOS.home-users;
+    pqSecret = user: "pqSshKey-${user}";
+  in {
     options.myNixOS.ssh.enable = lib.mkEnableOption "myNixOS.ssh";
-    config = lib.mkIf config.myNixOS.ssh.enable {
-      programs.ssh.startAgent = false;
-    };
+    config = lib.mkIf config.myNixOS.ssh.enable (lib.mkMerge [
+      {programs.ssh.startAgent = false;}
+      # The post-quantum key (myLib/keys.nix's `pq`) on disk for every user,
+      # since the 1Password agent can't hold ML-DSA keys. Linked to OpenSSH's
+      # default ~/.ssh/id_mldsa44_ed25519, so ssh offers it wherever a Host
+      # block doesn't set its own IdentityFile. It's stored as a file
+      # attachment, not a field: op strips a field's trailing newline and
+      # OpenSSH then won't load the key.
+      (lib.mkIf config.myNixOS.bundles.users.enable {
+        myNixOS.secrets = lib.mapAttrs' (user: _:
+          lib.nameValuePair (pqSecret user) {
+            reference = "op://Homelab/SSH Key - PQ/id_mldsa44_ed25519";
+            owner = user;
+            mode = "0600";
+          })
+        users;
+        home-manager.users = lib.mapAttrs (user: _: hm: {
+          home.file.".ssh/id_mldsa44_ed25519".source =
+            hm.config.lib.file.mkOutOfStoreSymlink config.myNixOS.secrets.${pqSecret user}.path;
+          home.file.".ssh/id_mldsa44_ed25519.pub".text = (import ../../myLib/keys.nix).pq + "\n";
+        })
+        users;
+      })
+    ]);
   };
 
   hmModules.features.ssh = { config, lib, pkgs, ... }:
