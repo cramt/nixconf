@@ -129,10 +129,6 @@ in {
     services = {
       # progress-engine's insight batches on spare Claude quota, as a T3 Code task.
       insight-driver.enable = true;
-      # Insight is off while the mtgo-logs milestone (100% on 2026-12-18) gets
-      # its cleanup and rules review; put "insight" back once the next
-      # milestone is picked.
-      insight-driver.products = ["chancellor"];
       # Merges upstream T3 Code into the fork whenever upstream moves.
       t3code-fork-sync.enable = true;
       # T3 Code server: offload coding-agent work to luna from the mars/saturn
@@ -322,6 +318,17 @@ in {
     user = "root";
     group = "root";
     age = "3d";
+  };
+  # Claude Code's per-session scratch (/tmp/claude-1000/<project>/<session>)
+  # is dead once its session ends, but the unattended runner's batches each
+  # leave a 1-8G cargo target there, ~7G a day (26G on 2026-12-21). The /tmp
+  # rule above ages by the newest of atime, mtime and ctime, so any agent
+  # grepping through old scratch resets its clock. A path with its own line is
+  # skipped by /tmp's sweep, so this one ages these by mtime alone, at a day:
+  # batch sessions last hours, and a long interactive one only loses scratch
+  # it hasn't written to since yesterday.
+  systemd.tmpfiles.settings."00-luna-tmp"."/tmp/claude-1000".e = {
+    age = "m:1d";
   };
 
   # List services that you want to enable:

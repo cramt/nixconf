@@ -3,11 +3,62 @@
 let
   site = import ../../myLib/site.nix;
 in {
-  flake.nixosModules."features.ssh" = { config, lib, ... }: {
-    options.myNixOS.ssh.enable = lib.mkEnableOption "myNixOS.ssh";
-    config = lib.mkIf config.myNixOS.ssh.enable {
-      programs.ssh.startAgent = false;
+  flake.nixosModules."features.ssh" = { config, lib, ... }: let
+    users = config.myNixOS.home-users;
+    keys = import ../../myLib/keys.nix;
+    # Private keys on disk for every user, from 1Password through op-secrets,
+    # for what the 1Password agent can't do. Each is a file attachment, not a
+    # field: op strips a field's trailing newline and OpenSSH then won't load
+    # the key.
+    onDiskKeys = {
+      # The post-quantum key: the agent can't hold ML-DSA keys. OpenSSH's
+      # default path, so ssh offers it wherever a Host block doesn't set its
+      # own IdentityFile.
+      id_mldsa44_ed25519 = {
+        secret = "pqSshKey";
+        reference = "op://Homelab/SSH Key - PQ/id_mldsa44_ed25519";
+        public = keys.pq;
+      };
+      # github.com's only key (the hm side below), so every host, headless
+      # ones included, pushes with the same one without the agent.
+      id_github = {
+        secret = "githubSshKey";
+        reference = "op://Homelab/SSH Key - GitHub/id_github";
+        public = keys.github;
+      };
     };
+    secretName = user: key: "${key.secret}-${user}";
+  in {
+    options.myNixOS.ssh.enable = lib.mkEnableOption "myNixOS.ssh";
+    config = lib.mkIf config.myNixOS.ssh.enable (lib.mkMerge [
+      {programs.ssh.startAgent = false;}
+      (lib.mkIf config.myNixOS.bundles.users.enable {
+        myNixOS.secrets = lib.listToAttrs (lib.concatLists (lib.mapAttrsToList (user: _:
+          map (key:
+            lib.nameValuePair (secretName user key) {
+              inherit (key) reference;
+              owner = user;
+              mode = "0600";
+            })
+          (lib.attrValues onDiskKeys))
+        users));
+        home-manager.users = lib.mapAttrs (user: _: hm: {
+          home.file = lib.concatMapAttrs (file: key: {
+            ".ssh/${file}".source =
+              hm.config.lib.file.mkOutOfStoreSymlink config.myNixOS.secrets.${secretName user key}.path;
+            ".ssh/${file}.pub".text = key.public + "\n";
+          })
+          onDiskKeys;
+          # IdentitiesOnly, or the 1Password agent's key goes first and GitHub
+          # takes whichever key it sees first.
+          programs.ssh.settings."github.com" = {
+            IdentityFile = "~/.ssh/id_github";
+            IdentitiesOnly = true;
+          };
+        })
+        users;
+      })
+    ]);
   };
 
   hmModules.features.ssh = { config, lib, pkgs, ... }:

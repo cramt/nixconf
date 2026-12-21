@@ -96,7 +96,7 @@ Each host in `hosts/<name>/` has:
 
 SSH keys are not per-host: `myLib/keys.nix` is the single source, defaulted into
 `home-users.*.authorizedKeys` (which is also where root's keys come from, and therefore
-what makes `just deploy` able to reach a host at all).
+what makes `just deploy` able to reach a host at all). Its `pq` key is a hybrid ML-DSA-44 + Ed25519 one that the 1Password agent can't hold, so `modules/networking/ssh.nix` renders the private half from `op://Homelab/SSH Key - PQ` to every home user's `~/.ssh/id_mldsa44_ed25519` (OpenSSH's default path) through op-secrets. GitHub takes no post-quantum keys yet, so github.com gets its own `github` key (ECDSA P-384, `op://Homelab/SSH Key - GitHub`), rendered the same way to `~/.ssh/id_github` and used there with `IdentitiesOnly`.
 
 ### Key Subsystems
 
