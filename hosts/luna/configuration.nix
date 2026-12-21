@@ -323,6 +323,17 @@ in {
     group = "root";
     age = "3d";
   };
+  # Claude Code's per-session scratch (/tmp/claude-1000/<project>/<session>)
+  # is dead once its session ends, but the unattended runner's batches each
+  # leave a 1-8G cargo target there, ~7G a day (26G on 2026-12-21). The /tmp
+  # rule above ages by the newest of atime, mtime and ctime, so any agent
+  # grepping through old scratch resets its clock. A path with its own line is
+  # skipped by /tmp's sweep, so this one ages these by mtime alone, at a day:
+  # batch sessions last hours, and a long interactive one only loses scratch
+  # it hasn't written to since yesterday.
+  systemd.tmpfiles.settings."00-luna-tmp"."/tmp/claude-1000".e = {
+    age = "m:1d";
+  };
 
   # List services that you want to enable:
 
