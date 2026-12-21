@@ -129,10 +129,6 @@ in {
     services = {
       # progress-engine's insight batches on spare Claude quota, as a T3 Code task.
       insight-driver.enable = true;
-      # Insight is off while the mtgo-logs milestone (100% on 2026-12-18) gets
-      # its cleanup and rules review; put "insight" back once the next
-      # milestone is picked.
-      insight-driver.products = ["chancellor"];
       # Merges upstream T3 Code into the fork whenever upstream moves.
       t3code-fork-sync.enable = true;
       # T3 Code server: offload coding-agent work to luna from the mars/saturn
