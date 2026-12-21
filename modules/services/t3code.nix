@@ -329,16 +329,14 @@
         };
 
         home-manager.users.${cfg.user} = {...}: {
-          # No 1Password agent or op-ssh-sign on a headless host, so GitHub
-          # auth and commit signing both go through the on-disk key, letting
-          # agents clone, commit and push.
+          # No 1Password agent or op-ssh-sign on a headless host, so commit
+          # signing goes through the on-disk key. GitHub auth is every host's
+          # id_github (modules/networking/ssh.nix).
           myHomeManager = lib.mkIf cfg.onDiskSshKey.enable {
             ssh.use1Password = false;
             gpg-agent.enableSshSupport = false;
           };
           programs.ssh.settings."github.com" = lib.mkIf cfg.onDiskSshKey.enable {
-            IdentityFile = sshKey;
-            IdentitiesOnly = true;
             StrictHostKeyChecking = "accept-new";
           };
           # deploy-rs and `just deploy`'s probe both reach the host by its
