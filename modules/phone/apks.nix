@@ -46,6 +46,9 @@ in
           # user config under that HOME, so this puts them there for every later build.
           # The very first build on a phone needs it written by hand once.
           # Remove once Nixup's fetch reads the config's substituters.
+          # No negative narinfo cache: a deploy that runs before CI pushes a path
+          # would otherwise hold that miss for Nix's default hour, and the redeploy
+          # once CI is done fails the same way.
           systemd.services.nixup-fetch-caches = {
             description = "nix.settings caches for Nixup's own package fetch";
             wantedBy = [ "multi-user.target" ];
@@ -58,6 +61,7 @@ in
               cat > /data/adb/nixup/home/.config/nix/nix.conf <<'EOF'
               extra-substituters = ${lib.concatStringsSep " " s.substituters}
               extra-trusted-public-keys = ${lib.concatStringsSep " " s.trusted-public-keys}
+              narinfo-cache-negative-ttl = 0
               EOF
             '';
           };
