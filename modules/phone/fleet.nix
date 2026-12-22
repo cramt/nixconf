@@ -6,24 +6,24 @@ let
   keys = import ../../myLib/keys.nix;
 in
 {
-  nixupModules.fleet = { config, lib, ... }: {
+  arcanixModules.fleet = { config, lib, ... }: {
     # Userspace tailscaled next to the Android app, so the app can keep its own
     # VPN slot. Joins with the same reusable key as the hosts.
     services.tailscale = {
       enable = lib.mkDefault true;
       extraUpFlags = [ "--advertise-tags=tag:fleet" ];
-      authKeyFile = config.myNixup.secrets.tailscaleNodeKey.path;
+      authKeyFile = config.myArcanix.secrets.tailscaleNodeKey.path;
       authKeyParameters = {
         ephemeral = false;
         preauthorized = true;
       };
     };
-    myNixup.secrets.tailscaleNodeKey = {
+    myArcanix.secrets.tailscaleNodeKey = {
       reference = "op://Homelab/Tailscale/nodeAuthKey";
       services = [ "tailscaled-up" ];
     };
 
-    # Sessions are root on a Nixup phone. nixup-rebuild --target-host uses this
+    # Sessions are root on an Arcanix phone. arcanix-rebuild --target-host uses this
     # too, so the phone can be rebuilt over the tailnet without adb.
     services.openssh = {
       enable = lib.mkDefault true;

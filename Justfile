@@ -35,7 +35,7 @@ on := ""
 #           a new vhost exists before a host asks ACME for its cert. tofu asks
 #           before applying any change.
 #   nixos   every hosts/ dir, through deploy-rs (deploy.nix)
-#   phone   every phones/ dir, through nixup-rebuild (phones.nix). The phone
+#   phone   every phones/ dir, through arcanix-rebuild (phones.nix). The phone
 #           fetches its closure itself.
 #
 # Every target is reached as root over ssh at its MagicDNS name, so this works
@@ -220,11 +220,11 @@ deploy *names:
     fi
 
     # After the hosts, whatever happened to them: a phone doesn't depend on any.
-    # nixup-rebuild takes no build flags, so the cap goes in through NIX_CONFIG.
+    # arcanix-rebuild takes no build flags, so the cap goes in through NIX_CONFIG.
     for p in "${phones[@]}"; do
       echo ">> $p"
       NIX_CONFIG=$'max-jobs = '"$jobs"$'\ncores = {{cores}}' \
-        nix run .#nixup-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" || failed+=("$p")
+        nix run .#arcanix-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" || failed+=("$p")
     done
 
     if [ ${#failed[@]} -gt 0 ]; then
