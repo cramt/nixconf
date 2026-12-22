@@ -1,13 +1,13 @@
 # 1Password secrets on a phone, the same way as on hosts (modules/security/
-# secrets.nix): myNixup.secrets.<name> declares one, and an op-secrets unit,
-# run by Nixup's engine, renders it with op-secrets.sh to
-# myNixup.secrets.<name>.path. Consumers take that path as a string, which
-# Nixup reads as "a file already on the phone".
+# secrets.nix): myArcanix.secrets.<name> declares one, and an op-secrets unit,
+# run by Arcanix's engine, renders it with op-secrets.sh to
+# myArcanix.secrets.<name>.path. Consumers take that path as a string, which
+# Arcanix reads as "a file already on the phone".
 #
-# The one thing it can't fetch itself is the service-account token. nixup-rebuild
+# The one thing it can't fetch itself is the service-account token. arcanix-rebuild
 # ships it from the machine doing the rebuild, the way `just install` carries it
 # onto a wiped host: an android.secrets file is read where it is and sent to
-# /data/adb/nixup/secrets, never copied into the store.
+# /data/adb/arcanix/secrets, never copied into the store.
 #
 # Unlike hosts, a changed value doesn't restart the consumers: the phone has no
 # systemctl. `services` only orders them after the render.
@@ -16,9 +16,9 @@ let
   consts = import ../../myLib/secrets.nix;
 in
 {
-  nixupModules.secrets = { config, lib, pkgs, ... }:
+  arcanixModules.secrets = { config, lib, pkgs, ... }:
     let
-      secrets = config.myNixup.secrets;
+      secrets = config.myArcanix.secrets;
 
       manifest = pkgs.writeText "op-secrets.jsonl" (lib.concatMapStrings (s:
         builtins.toJSON {
@@ -38,7 +38,7 @@ in
       consumers = lib.unique (lib.concatMap (s: s.services) (lib.attrValues secrets));
     in
     {
-      options.myNixup.secrets = lib.mkOption {
+      options.myArcanix.secrets = lib.mkOption {
         default = { };
         description = "1Password secrets rendered on the phone by its op-secrets unit.";
         type = lib.types.attrsOf (lib.types.submodule ({ name, ... }: {

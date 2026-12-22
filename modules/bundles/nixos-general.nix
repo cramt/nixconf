@@ -96,7 +96,7 @@
           # below cover the ST-Links with uaccess only, which a headless user never gets.
           SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", MODE="0660", GROUP="plugdev", TAG+="uaccess"
           # Any phone's adb (ff4201) or fastboot (ff4203) interface, matched by class since
-          # vendor IDs change between modes, for phones/ (rooting, nixup-rebuild over adb).
+          # vendor IDs change between modes, for phones/ (rooting, arcanix-rebuild over adb).
           SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:ff4201:*|*:ff4203:*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
         '';
         # Plain rules files, so the build platform's copy is the right one; the

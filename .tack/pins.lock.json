@@ -1,5 +1,6 @@
 {
   "$declared": {
+    "arcanix": "github:cramt/arcanix",
     "chipsmith": "github:A-H-Technology/chipsmith",
     "cosmic-manager": "github:HeitorAugustoLN/cosmic-manager",
     "darkmingo-cockatrice-theme": "github:mingomongo/DarkMingo-Theme-for-Cockatrice",
@@ -38,7 +39,6 @@
     "nixos-raspberrypi": "github:nvmd/nixos-raspberrypi/nixos-unstable",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
     "nixpkgs-stable": "github:nixos/nixpkgs/nixos-26.05",
-    "nixup": "github:by-architect/Nixup",
     "noctalia-shell": "github:noctalia-dev/noctalia-shell",
     "nur": "github:nix-community/NUR",
     "nvf": "github:notashelf/nvf",
@@ -55,6 +55,15 @@
     "winapps": "github:winapps-org/winapps",
     "zed-spade": "git+https://codeberg.org/spade-lang/zed-spade",
     "zen-browser": "github:0xc000022070/zen-browser-flake"
+  },
+  "arcanix": {
+    "type": "github",
+    "owner": "cramt",
+    "repo": "arcanix",
+    "rev": "930b3e6478391395a73921b521996e3120d06d28",
+    "narHash": "sha256-vdXWyiIKJNi3KhBx9Wb6TaCyUeqj32voeGfds+KrXCA=",
+    "lastModified": 1797937677,
+    "public": true
   },
   "chipsmith": {
     "type": "github",
@@ -438,15 +447,6 @@
     "rev": "3c1b4aef12b6d7161428c0a4caf721a9ebc69277",
     "narHash": "sha256-OLXAYm7X3o5DT6GcQrD/RzZ5EzR1gPrAja/KVTvVoYI=",
     "lastModified": 1796497007,
-    "public": true
-  },
-  "nixup": {
-    "type": "github",
-    "owner": "by-architect",
-    "repo": "Nixup",
-    "rev": "e3943a126021930e8a3624b5c7e9f05336484447",
-    "narHash": "sha256-Ffwzj2t4NUcd2YFrwehtE0uI/4r9yWNrrtPI2kpfg6M=",
-    "lastModified": 1795187129,
     "public": true
   },
   "noctalia-shell": {

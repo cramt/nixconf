@@ -1,6 +1,6 @@
-# Magisk's own knobs, which Nixup has no options for: Zygisk, the DenyList, and
+# Magisk's own knobs, which Arcanix has no options for: Zygisk, the DenyList, and
 # installing Magisk modules from zips in the Nix store. A single oneshot unit
-# (magisk-setup) drives Magisk's CLI, the way apks.nix drives `pm`.
+# (magisk-setup) drives Magisk's CLI.
 #
 # None of this takes effect until the phone reboots (Zygisk and modules load at
 # boot). A phone has no systemctl, so the unit can't restart anything; when it
@@ -13,14 +13,14 @@
 # phones/phobos/configuration.nix for the concrete set.
 { ... }:
 {
-  nixupModules.magisk = { config, lib, ... }:
+  arcanixModules.magisk = { config, lib, ... }:
     let
-      cfg = config.myNixup.magisk;
+      cfg = config.myArcanix.magisk;
       state = "/var/lib/magisk-setup";
       active = cfg.zygisk != null || cfg.denylist != [ ] || cfg.modules != { };
     in
     {
-      options.myNixup.magisk = {
+      options.myArcanix.magisk = {
         zygisk = lib.mkOption {
           type = lib.types.nullOr lib.types.bool;
           default = null;
@@ -53,12 +53,12 @@
             Off is the usual advice when Shamiko is installed, because Shamiko
             does the per-app unmounting itself (and hides more). But Shamiko's
             unmount did NOT fire for denylisted apps under Zygisk Next on phobos,
-            leaving Magisk's and Nixup's own `/system/bin` + `/debug_ramdisk`
-            mounts (strings "magisk"/"nixup") visible in the app's
+            leaving Magisk's and Arcanix's own `/system/bin` + `/debug_ramdisk`
+            mounts (strings "magisk"/"arcanix") visible in the app's
             /proc/self/mountinfo — which Promon-shielded apps (MobilePay/Vipps)
             scan and then crash on. Enforce on makes magiskd do the native
             namespace unmount at process spawn, which strips the whole tmpfs tree
-            (Nixup's binds sit on top of Magisk's /system/bin tmpfs, so they go
+            (Arcanix's binds sit on top of Magisk's /system/bin tmpfs, so they go
             with it). That is what makes MobilePay launch here.
           '';
         };
@@ -78,7 +78,7 @@
 
       config = lib.mkIf active {
         systemd.services.magisk-setup = {
-          description = "Magisk Zygisk, DenyList and modules (myNixup.magisk)";
+          description = "Magisk Zygisk, DenyList and modules (myArcanix.magisk)";
           wantedBy = [ "multi-user.target" ];
           serviceConfig = {
             Type = "oneshot";
@@ -89,7 +89,7 @@
             reboot=
             failed=
 
-            # Nixup units run with a Nix-only PATH, so the magisk applet (in
+            # Arcanix units run with a Nix-only PATH, so the magisk applet (in
             # Android's /system/bin at runtime) isn't on it: find it by path.
             magisk=
             for m in /data/adb/magisk/magisk /system/bin/magisk /product/bin/magisk; do
@@ -129,7 +129,7 @@
           '') cfg.denylist
           # Install/update each module when its store path differs from the stamp.
           # magisk runs the installer as root, so it can read the store zip (unlike
-          # `pm`, which is why apks.nix streams instead).
+          # `pm`, which needs an APK streamed over stdin).
           + lib.concatStrings (lib.mapAttrsToList (name: zip: ''
             if [ "$(cat ${state}/${name} 2>/dev/null)" != ${zip} ]; then
               echo "installing module ${name} from ${zip}"

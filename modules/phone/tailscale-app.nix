@@ -3,7 +3,7 @@
 # Android's VPN slot, so apps (T3 Code) reach the tailnet through it. It joins
 # as its own node, <hostName>-vpn, tagged like the rest of the fleet.
 #
-# Nothing to tap: the APK comes from my-nixpkgs through myNixup.apks, and a unit
+# Nothing to tap: the APK comes from my-nixpkgs through android.packages, and a unit
 # enrolls it the way an MDM would. It mints a one-off preauthorized auth key with
 # the fleet's OAuth client (the app's AuthKey policy takes no tags, so the client
 # secret itself won't do), writes it into the app's managed restrictions
@@ -13,16 +13,16 @@
 # reinstalling it, changing its tags, deleting the stamp, or a VPN that won't come up enrolls again.
 { ... }:
 {
-  nixupModules.tailscaleApp = { config, lib, pkgs, ... }:
+  arcanixModules.tailscaleApp = { config, lib, pkgs, ... }:
     let
-      cfg = config.myNixup.tailscaleApp;
+      cfg = config.myArcanix.tailscaleApp;
       app = pkgs.tailscale-android;
       package = app.packageName;
       state = "/var/lib/tailscale-app";
       restrictions = "/data/system/users/0/res_${package}.xml";
     in
     {
-      options.myNixup.tailscaleApp = {
+      options.myArcanix.tailscaleApp = {
         enable = lib.mkEnableOption "Tailscale's Android app, enrolled in the fleet tailnet" // { default = true; };
         hostname = lib.mkOption {
           type = lib.types.str;
@@ -42,7 +42,7 @@
         tagsJson = builtins.toJSON cfg.tags;
         stamp = "$installed ${lib.concatStringsSep "," cfg.tags}";
       in {
-        myNixup.apks.${package} = app;
+        android.packages = [ { id = package; apk = app; } ];
 
         # Android starts and keeps the tunnel itself, from boot on. Without it the
         # app sits in the background with the screen off, where Android 15+ cuts
@@ -52,12 +52,11 @@
           always_on_vpn_app = package;
           always_on_vpn_lockdown = 0;
         };
-        myNixup.secrets.tailscaleNodeKey.services = [ "tailscale-app-enroll" ];
+        myArcanix.secrets.tailscaleNodeKey.services = [ "tailscale-app-enroll" ];
 
         systemd.services.tailscale-app-enroll = {
           description = "Enroll Tailscale's app in the fleet tailnet";
           wantedBy = [ "multi-user.target" ];
-          after = [ "install-apks.service" ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
@@ -96,7 +95,7 @@
 
             # The API takes the client secret alone; client_id is ignored.
             token=$(curl -fsS --retry 5 --retry-all-errors https://api.tailscale.com/api/v2/oauth/token -d client_id=fleet \
-              --data-urlencode "client_secret=$(cat ${config.myNixup.secrets.tailscaleNodeKey.path})" \
+              --data-urlencode "client_secret=$(cat ${config.myArcanix.secrets.tailscaleNodeKey.path})" \
               | jq -er .access_token)
             key=$(curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $token" https://api.tailscale.com/api/v2/tailnet/-/keys \
               -d '{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":${tagsJson}}}},"expirySeconds":3600,"description":"${cfg.hostname} app enrollment"}' \
@@ -116,7 +115,7 @@
             <entry key="OnboardingFlow" type="s">hide</entry>
             </restrictions>
             EOF
-            # Android's system user, by number: Nixup's /etc/passwd doesn't name it.
+            # Android's system user, by number: Arcanix's /etc/passwd doesn't name it.
             chown 1000:1000 ${restrictions}
             chmod 600 ${restrictions}
             # Android's toybox: Nix's coreutils is built without SELinux.

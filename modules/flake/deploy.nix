@@ -87,7 +87,7 @@ in
         };
       };
       phone = mkOption {
-        description = "A nixupConfiguration, applied with nixup-rebuild over ssh.";
+        description = "A arcanixConfiguration, applied with arcanix-rebuild over ssh.";
         type = types.submodule {
           options.address = mkOption { type = types.str; };
         };

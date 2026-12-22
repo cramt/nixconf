@@ -105,14 +105,14 @@ the distributed build pool; needs `ssh_host_ed25519_key.pub` next to it). See
 
 ### Phones
 
-Rooted Android phones are managed by [Nixup](https://github.com/by-architect/Nixup), not
+Rooted Android phones are managed by [Arcanix](https://github.com/cramt/arcanix) (our fork of Nixup), not
 NixOS, so they live in `phones/<name>/configuration.nix` instead of `hosts/`.
-`modules/flake/phones.nix` discovers them into `nixupConfigurations.<name>`, each with
-every `nixupModules.*` entry (`modules/phone/`: tailscale on the fleet tailnet, ssh with
+`modules/flake/phones.nix` discovers them into `arcanixConfigurations.<name>`, each with
+every `arcanixModules.*` entry (`modules/phone/`: tailscale on the fleet tailnet, ssh with
 `myLib/keys.nix`, and 1Password secrets rendered on the phone by the same
 `op-secrets.sh` as hosts). `just deploy` switches them over ssh on the tailnet like the
 hosts. A freshly rooted phone has no tailnet yet, so its first config goes over adb:
-`nix run .#nixup-rebuild -- switch --flake .#<name>`.
+`nix run .#arcanix-rebuild -- switch --flake .#<name>`.
 
 ### Key Subsystems
 

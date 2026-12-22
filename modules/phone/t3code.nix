@@ -17,9 +17,9 @@
 # package name, so the official app had to be uninstalled first.
 { ... }:
 {
-  nixupModules.t3code = { config, lib, pkgs, inputs, ... }:
+  arcanixModules.t3code = { config, lib, pkgs, inputs, ... }:
     let
-      cfg = config.myNixup.t3code;
+      cfg = config.myArcanix.t3code;
       fleet = import ../../myLib/t3code-fleet.nix;
       package = cfg.package.packageName;
       restrictions = "/data/system/users/0/res_${package}.xml";
@@ -32,7 +32,7 @@
       '';
     in
     {
-      options.myNixup.t3code = {
+      options.myArcanix.t3code = {
         enable = lib.mkEnableOption "T3 Code's Android app, signed in to the fleet's servers";
         package = lib.mkOption {
           type = lib.types.package;
@@ -42,21 +42,20 @@
       };
 
       config = lib.mkIf cfg.enable {
-        myNixup.apks.${package} = cfg.package;
+        android.packages = [ { id = package; apk = cfg.package; } ];
 
         # Not RemainAfterExit: it runs on every switch, so a reinstall (which
         # drops the app's restrictions) is put right on the next one.
         systemd.services.t3code-managed-servers = {
           description = "Declare the fleet's T3 Code servers to the app";
           wantedBy = [ "multi-user.target" ];
-          after = [ "install-apks.service" ];
           serviceConfig.Type = "oneshot";
           path = [ pkgs.diffutils ];
           script = ''
             pm path ${package} > /dev/null 2>&1 || { echo "${package} is not installed" >&2; exit 1; }
             cmp -s ${declared} ${restrictions} && exit 0
             cat ${declared} > ${restrictions}
-            # Android's system user, by number: Nixup's /etc/passwd doesn't name it.
+            # Android's system user, by number: Arcanix's /etc/passwd doesn't name it.
             chown 1000:1000 ${restrictions}
             chmod 600 ${restrictions}
             # Android's toybox: Nix's coreutils is built without SELinux.
