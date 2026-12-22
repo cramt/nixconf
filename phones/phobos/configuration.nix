@@ -30,7 +30,7 @@ let
   # Standalone Zygisk implementation (LSPosed devs) that hides its own injection
   # better than Magisk's built-in Zygisk — needed against Promon-shielded apps
   # (MobilePay/Vipps) that crash on detecting the injection. It REPLACES Magisk's
-  # Zygisk, so `myArcanix.magisk.zygisk = false` disables the built-in one.
+  # Zygisk, so `android.magisk.zygisk = false` disables the built-in one.
   zygiskNext = pkgs.fetchurl {
     url = "https://github.com/Dr-TSNG/ZygiskNext/releases/download/v1.5.3/Zygisk-Next-1.5.3-880-22a1bf5-release.zip";
     hash = "sha256-GGoKJsn8uJWvGVS0LegxQzwj1y0b0HWLmGBpFUNZ22c=";
@@ -139,15 +139,18 @@ in
 
   # Pass Play Integrity so MobilePay (and Google Wallet) run with root present.
   # Zygisk + Shamiko + Play Integrity Fix, and the DenyList naming the apps to
-  # hide root from. See modules/phone/magisk.nix. After a build that changes any
+  # hide root from, with Arcanix's android.magisk. After a build that changes any
   # of this, reboot the phone; then confirm DEVICE_INTEGRITY in a checker and, if
   # MobilePay had already failed once, clear its data.
-  myArcanix.magisk = {
+  android.magisk = {
     # Off: Zygisk Next (below) provides Zygisk instead, and the two can't both run.
     zygisk = false;
-    # On: makes magiskd unmount Magisk's + Arcanix's mounts from denylisted apps'
-    # namespaces at spawn, so MobilePay's Promon shield can't see them and crash.
-    # Shamiko's own unmount didn't fire under Zygisk Next here; see magisk.nix.
+    # On, against Shamiko's usual advice: Shamiko's own unmount didn't fire for
+    # denylisted apps under Zygisk Next here, leaving Magisk's and Arcanix's
+    # /system/bin and /debug_ramdisk mounts (strings "magisk"/"arcanix") in the
+    # app's /proc/self/mountinfo, which MobilePay's Promon shield scans and then
+    # crashes on. Enforcing makes magiskd unmount the whole tmpfs tree at spawn
+    # (Arcanix's binds sit on Magisk's /system/bin tmpfs, so they go with it).
     enforceDenylist = true;
     denylist = [
       "dk.danskebank.mobilepay"
