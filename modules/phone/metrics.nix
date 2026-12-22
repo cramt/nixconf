@@ -31,22 +31,38 @@ in
       description = "Prometheus node exporter";
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        ExecStart = lib.concatStringsSep " " [
-          (lib.getExe pkgs.prometheus-node-exporter)
-          "--web.listen-address=127.0.0.1:${toString nodePort}"
-          # MediaTek's mtk-* supplies have files even root can't read
-          # (mtk-battery/coulomb_int_gap). procfs reads every supply before
-          # --collector.powersupply.ignored-supplies filters, so one such file
-          # fails the whole collector; phone-battery-metrics stands in.
-          "--no-collector.powersupplyclass"
-          "--collector.textfile.directory=${textfiles}"
-          # Its stats/trans_table is bigger than procfs will read ("file too
-          # large"), so it fails every scrape.
-          "--no-collector.cpufreq"
-        ];
         Restart = "always";
         RestartSec = 10;
       };
+      # A script rather than ExecStart: the regexes below need quoting, not
+      # word splitting.
+      script = "exec " + lib.escapeShellArgs [
+        (lib.getExe pkgs.prometheus-node-exporter)
+        "--web.listen-address=127.0.0.1:${toString nodePort}"
+        # MediaTek's mtk-* supplies have files even root can't read
+        # (mtk-battery/coulomb_int_gap). procfs reads every supply before
+        # --collector.powersupply.ignored-supplies filters, so one such file
+        # fails the whole collector; phone-battery-metrics stands in.
+        "--no-collector.powersupplyclass"
+        "--collector.textfile.directory=${textfiles}"
+        # Its stats/trans_table is bigger than procfs will read ("file too
+        # large"), so it fails every scrape.
+        "--no-collector.cpufreq"
+        # The defaults are a server's; on Android they were ~85% of the series
+        # and none of it useful. Filesystems: every mount but / and /data
+        # (Android's ~60 APEX images, vendor partitions, and /data bind-mounted
+        # a dozen times over). RE2 has no lookahead, hence the spelled-out
+        # "anything that isn't exactly data".
+        "--collector.filesystem.mount-points-exclude=^/([^d]|d[^a]|da[^t]|dat[^a]|data.)"
+        # Disks: the UFS LUNs (sda, sdb, ...) whole; not their partitions,
+        # nor the ~70 device-mapper devices (APEXes, /data's encryption).
+        "--collector.diskstats.device-exclude=^(dm-[0-9]+|loop[0-9]+|z?ram[0-9]+|sd[a-z]+[0-9]+)$"
+        # Network: Wi-Fi, mobile data (MediaTek's ccmni*, which one carries
+        # data varies) and the Tailscale app's tun. Not the tunnel/bridge
+        # templates the kernel creates and never uses.
+        "--collector.netdev.device-include=^(wlan|ccmni|tun)[0-9]+$"
+        "--collector.netclass.ignored-devices=^(lo|dummy|erspan|gre|gretap|ifb|ip6_vti|ip6gre|ip6tnl|ip_vti|ovnet|p2p|sit|tunl|vgate)[0-9]*$"
+      ];
     };
 
     # The battery, from Android's own supply (/sys/class/power_supply/battery),

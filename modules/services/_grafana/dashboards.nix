@@ -1779,4 +1779,152 @@ in {
         })
       ];
     };
+
+  # Phones (modules/phone/metrics.nix): whatever reports phone_battery_*, so a
+  # second phone shows up without touching this. They push on Wi-Fi only and
+  # backfill later, so the right edge of a graph is often hours behind.
+  phone = let
+    # node_* series from phones only; hosts have the same names.
+    phones = expr: "(${expr}) and on (instance) phone_battery_cycles";
+    # Stats read the last value pushed rather than the last 5 minutes: on
+    # mobile data a phone's newest sample can be days old.
+    latest = args: stat (args // {queries = map (q: q // {instant = true; expr = "last_over_time((${q.expr})[3d:1m])";}) args.queries;});
+    # tun is the Tailscale app's VPN, whose traffic also crosses Wi-Fi or
+    # mobile; counting it too would count it twice.
+    byKind = metric: ''sum by (instance, kind) (label_replace(label_replace(rate(${metric}{device=~"wlan.*|ccmni.*"}[$__rate_interval]),"kind", "Wi-Fi", "device", "wlan.*"), "kind", "mobile", "device", "ccmni.*"))'';
+    transferred = range: kind: ''sum by (instance) (increase(node_network_receive_bytes_total{device=~"${kind}"}[${range}])) + sum by (instance) (increase(node_network_transmit_bytes_total{device=~"${kind}"}[${range}]))'';
+  in dashboard {
+    uid = "phone";
+    title = "Phone";
+    panels = [
+      (text ''
+        Phones push only on Wi-Fi. On mobile data the agent holds samples (up to 3 days) and sends them once back on Wi-Fi, so **an empty right edge means not on Wi-Fi yet**, not missing data. Stats show the last value that arrived.
+      '')
+      (latest {
+        title = "Battery";
+        w = 4;
+        unit = "percent";
+        queries = [{expr = "100 * phone_battery_capacity_ratio"; legend = "{{instance}}";}];
+      })
+      (stat {
+        title = "Last push";
+        description = "How long since the phone last delivered samples. Hours here usually just means mobile data.";
+        w = 4;
+        unit = "s";
+        queries = [
+          {
+            expr = "time() - max by (instance) (max_over_time(timestamp(phone_battery_cycles)[3d:1m]))";
+            legend = "{{instance}}";
+            instant = true;
+          }
+        ];
+      })
+      (latest {
+        title = "Battery temperature";
+        w = 4;
+        unit = "celsius";
+        queries = [{expr = "phone_battery_temperature_celsius"; legend = "{{instance}}";}];
+      })
+      (latest {
+        title = "Charge cycles";
+        w = 4;
+        queries = [{expr = "phone_battery_cycles"; legend = "{{instance}}";}];
+      })
+      (latest {
+        title = "/data used";
+        w = 4;
+        unit = "percent";
+        queries = [{expr = phones ''100 * (1 - node_filesystem_avail_bytes{mountpoint="/data"} / node_filesystem_size_bytes{mountpoint="/data"})''; legend = "{{instance}}";}];
+      })
+      (latest {
+        title = "Up for";
+        w = 4;
+        unit = "s";
+        queries = [{expr = phones "node_time_seconds - node_boot_time_seconds"; legend = "{{instance}}";}];
+      })
+      (timeseries {
+        title = "Battery level";
+        unit = "percent";
+        min = 0;
+        max = 100;
+        queries = [
+          {expr = "100 * phone_battery_capacity_ratio"; legend = "{{instance}}";}
+          {expr = "100 * phone_battery_plugged"; legend = "{{instance}} plugged in";}
+        ];
+        fieldConfig.overrides = [
+          {
+            matcher = {
+              id = "byRegexp";
+              options = ".* plugged in";
+            };
+            properties = [
+              {
+                id = "custom.drawStyle";
+                value = "bars";
+              }
+              {
+                id = "custom.fillOpacity";
+                value = 15;
+              }
+              {
+                id = "custom.lineWidth";
+                value = 0;
+              }
+            ];
+          }
+        ];
+      })
+      (timeseries {
+        title = "Battery power";
+        description = "Voltage × current. Positive is the battery being drained (how this MediaTek phone signs current_now unplugged), negative is charging.";
+        unit = "watt";
+        queries = [{expr = "phone_battery_voltage_volts * phone_battery_current_amperes"; legend = "{{instance}}";}];
+      })
+      (timeseries {
+        title = "Temperatures";
+        unit = "celsius";
+        queries = [
+          {expr = "phone_battery_temperature_celsius"; legend = "{{instance}} battery";}
+          {expr = phones ''max by (instance) (node_thermal_zone_temp{type=~"cpu-.*"})''; legend = "{{instance}} CPU (hottest core)";}
+          {expr = phones ''max by (instance) (node_thermal_zone_temp{type=~"md[0-9]+"})''; legend = "{{instance}} modem";}
+          {expr = phones ''max by (instance) (node_thermal_zone_temp{type="board_ntc"})''; legend = "{{instance}} board";}
+        ];
+      })
+      (timeseries {
+        title = "CPU busy and memory used";
+        unit = "percent";
+        min = 0;
+        max = 100;
+        queries = [
+          {expr = phones ''100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[$__rate_interval])))''; legend = "{{instance}} CPU";}
+          {expr = phones "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)"; legend = "{{instance}} memory";}
+        ];
+      })
+      (timeseries {
+        title = "Network";
+        description = "Received up, sent down. The VPN's own interface is left out: its traffic is already in Wi-Fi or mobile.";
+        unit = "Bps";
+        queries = [
+          {expr = byKind "node_network_receive_bytes_total"; legend = "{{instance}} {{kind}} rx";}
+          {expr = "-${byKind "node_network_transmit_bytes_total"}"; legend = "{{instance}} {{kind}} tx";}
+        ];
+      })
+      (bars {
+        title = "Transferred in range";
+        unit = "bytes";
+        h = 8;
+        queries = [
+          {expr = transferred "$__range" "ccmni.*"; legend = "{{instance}} mobile"; instant = true;}
+          {expr = transferred "$__range" "wlan.*"; legend = "{{instance}} Wi-Fi"; instant = true;}
+        ];
+      })
+      (timeseries {
+        title = "Battery full charge";
+        description = "What the fuel gauge thinks a full charge holds. Falling slowly is the battery wearing.";
+        unit = "short";
+        timeFrom = "90d";
+        queries = [{expr = "phone_battery_charge_full_ampere_hours"; legend = "{{instance}} Ah";}];
+      })
+    ];
+  };
 }
