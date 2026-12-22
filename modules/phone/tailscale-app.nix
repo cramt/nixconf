@@ -48,15 +48,22 @@
         # app sits in the background with the screen off, where Android 15+ cuts
         # its network (blocked=APP_BACKGROUND) before it ever opens the VPN.
         # ConnectivityService reads these at boot, so a first switch needs one.
-        android.settings.raw.secure = {
-          always_on_vpn_app = package;
-          always_on_vpn_lockdown = 0;
+        android.settings.network = {
+          alwaysOnVpn = package;
+          vpnLockdown = false;
         };
+        # Always-on covers every uid root included (ip rule: uidrange 0-… lookup
+        # tun), so the services' names go to MagicDNS first: tailnet names
+        # (luna's push endpoint, its cache) resolve for Go programs too.
+        android.dns.vpnFirst = true;
+        # Out of battery optimisation, so Doze never takes the tunnel's network.
+        android.apps.${package}.battery = "unrestricted";
         myArcanix.secrets.tailscaleNodeKey.services = [ "tailscale-app-enroll" ];
 
         systemd.services.tailscale-app-enroll = {
           description = "Enroll Tailscale's app in the fleet tailnet";
-          wantedBy = [ "multi-user.target" ];
+          # It starts the app, which Android keeps out of reach until the first unlock.
+          wantedBy = [ "android-unlocked.target" ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
@@ -67,9 +74,6 @@
           script = ''
             installed=$(dumpsys package ${package} | sed -n 's/^ *firstInstallTime=//p' | head -1)
             [ -n "$installed" ] || { echo "${package} is not installed" >&2; exit 1; }
-            # Out of battery optimisation, so Doze never takes the tunnel's network.
-            dumpsys deviceidle whitelist +${package} > /dev/null
-
             # The app's login state is encrypted, so "its VPN is up" is the only
             # proof it joined. A written key alone proves nothing: the app sits in
             # NeedsLogin until something asks it to connect, and the key dies an
