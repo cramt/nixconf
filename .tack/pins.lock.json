@@ -60,9 +60,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "arcanix",
-    "rev": "ebd1222e88bb5b3a2dc8117f237a785cc3552ffb",
-    "narHash": "sha256-c4an9FK+SrBfU4ER8u+nsyzeRkbp1t/NP5Js8nCEM08=",
-    "lastModified": 1797948810,
+    "rev": "4f9028c83b730f899b05a7c840b1b7a4a963fc8e",
+    "narHash": "sha256-lRHd+PlGoTbkohlteMP98rzQ5SbprMRr2D/xFvndwyY=",
+    "lastModified": 1797952695,
     "public": true
   },
   "chipsmith": {

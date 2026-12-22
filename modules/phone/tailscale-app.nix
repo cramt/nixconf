@@ -52,6 +52,10 @@
           alwaysOnVpn = package;
           vpnLockdown = false;
         };
+        # Always-on covers every uid root included (ip rule: uidrange 0-… lookup
+        # tun), so the services' names go to MagicDNS first: tailnet names
+        # (luna's push endpoint, its cache) resolve for Go programs too.
+        android.dns.vpnFirst = true;
         # Out of battery optimisation, so Doze never takes the tunnel's network.
         android.apps.${package}.battery = "unrestricted";
         myArcanix.secrets.tailscaleNodeKey.services = [ "tailscale-app-enroll" ];
