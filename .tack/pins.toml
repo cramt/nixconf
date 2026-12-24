@@ -324,6 +324,12 @@ group = "own"
 url = "github:cramt/emrakul"
 group = "own"
 
+# Tezzeret: COSMIC's tiling as a river window manager, and the river it needs
+# (modules/desktop/tezzeret.nix).
+[inputs.tezzeret]
+url = "github:cramt/tezzeret"
+group = "own"
+
 # Arcanix (our hard fork of by-architect/Nixup): a rooted Android phone
 # configured from a configuration.nix (apps, Android settings, NixOS-style
 # services), with generations. Drives phones/ (modules/flake/phones.nix).

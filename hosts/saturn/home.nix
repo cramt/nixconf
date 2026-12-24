@@ -9,6 +9,7 @@
   myHomeManager = {
     hyprland.enable = false;
     niri.enable = true;
+    tezzeret.enable = true;
     bundles.general.enable = true;
     bundles.development.enable = true;
     delta.enable = true;

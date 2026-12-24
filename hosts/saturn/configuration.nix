@@ -194,6 +194,7 @@ in {
       memtest86 = true;
     };
     niri.enable = true;
+    tezzeret.enable = true;
     t3code-remotes.enable = true;
     # Tunnel is declared but stays down until `systemctl start wg-quick-vxn`.
     vpn.vxn.enable = true;
