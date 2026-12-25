@@ -566,9 +566,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "tezzeret",
-    "rev": "c1db0c2feb2542b4e8c81aebed9b025942149c06",
-    "narHash": "sha256-pWO9w+poIS5P46tMxRPh3aGAwJptjJ3T4GuuJGxtTB8=",
-    "lastModified": 1798238336,
+    "rev": "689d408098c6326bb70a11021e8e80035883f64f",
+    "narHash": "sha256-XN6+sYh/gEhsuOkFgPSGdUOBq96Tg+ojfQ/VbK2S114=",
+    "lastModified": 1798242462,
     "public": true
   },
   "treefmt-nix": {
