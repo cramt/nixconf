@@ -324,10 +324,11 @@ group = "own"
 url = "github:cramt/emrakul"
 group = "own"
 
-# Tezzeret: COSMIC's tiling as a river window manager, and the river it needs
-# (modules/desktop/tezzeret.nix).
+# Tezzeret: COSMIC's tiling as a river window manager, its shell, and the river
+# it needs (modules/desktop/tezzeret.nix). On the branch with the shell until
+# that's on main.
 [inputs.tezzeret]
-url = "github:cramt/tezzeret"
+url = "github:cramt/tezzeret/shell"
 group = "own"
 
 # Arcanix (our hard fork of by-architect/Nixup): a rooted Android phone
