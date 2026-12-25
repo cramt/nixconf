@@ -41,6 +41,8 @@
         "Super+y" = "";
         "Super+t" = "spawn ${lib.getExe pkgs.ghostty}";
 
+        # A tap of Super on its own, as on COSMIC.
+        "Super" = msg "toggle launcher";
         "Super+d" = msg "toggle launcher";
         "Super+v" = msg "toggle clipboard";
         "Super+period" = msg "toggle emoji";
