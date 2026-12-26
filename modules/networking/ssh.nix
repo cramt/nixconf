@@ -11,9 +11,8 @@ in {
     # field: op strips a field's trailing newline and OpenSSH then won't load
     # the key.
     onDiskKeys = {
-      # The post-quantum key: the agent can't hold ML-DSA keys. OpenSSH's
-      # default path, so ssh offers it wherever a Host block doesn't set its
-      # own IdentityFile.
+      # The post-quantum key: the agent can't hold ML-DSA keys. Host * pins it
+      # (below), so it's what ssh logs in with everywhere but github.com.
       id_mldsa44_ed25519 = {
         secret = "pqSshKey";
         reference = "op://Homelab/SSH Key - PQ/id_mldsa44_ed25519";
@@ -53,6 +52,13 @@ in {
           # takes whichever key it sees first.
           programs.ssh.settings."github.com" = {
             IdentityFile = "~/.ssh/id_github";
+            IdentitiesOnly = true;
+          };
+          # The PQ key and nothing else: otherwise gpg-agent's ssh key and any
+          # stray ~/.ssh/id_* go first, and the agent's refusal to sign without
+          # a pinentry shows up as "signing failed" on every login.
+          programs.ssh.settings."*" = {
+            IdentityFile = "~/.ssh/id_mldsa44_ed25519";
             IdentitiesOnly = true;
           };
         })
