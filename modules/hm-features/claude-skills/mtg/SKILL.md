@@ -404,18 +404,42 @@ enough lands. Use the table to decide the split and gauntlet to check it.
 
 ## Where decks live: `~/code/mtg`
 
-A git repo. `decks/<slug>.deck.toml` is the deck, `collection.toml` is what the user owns,
-and saving is a commit plus push (history is the undo). Criteria files go beside the deck as
-`decks/<slug>.criteria.toml`. Never leave a list in `/tmp` or `~`; always state the path.
+A git repo, and the store behind the deck editor at <https://meldweb.cramt.dk/> (Meldweb
+Curator, in `~/code/progress-engine`). `collection.toml` and `meldweb.toml` live on `main`.
+**Decks do not.** The repo is at version 2 (root `VERSION` file; ADR-0041 in
+progress-engine): **each deck is its own branch, `decks/<stem>/main`, holding
+`<stem>.deck.toml` and `<stem>.criteria.toml` at the tree root**. Other branches of the
+same deck, `decks/<stem>/<branch>`, are variant lists of the same physical deck, forked from
+a commit on its `main`. Meldweb reads only these branches. A deck committed under `decks/`
+on `main` is invisible to it, and that has happened. Saving is a commit plus push on the
+deck's branch (history is the undo). Never leave a list in `/tmp` or `~`; always state the
+branch and file.
+
+Meldweb commits to deck branches too: printing pins, category moves, renames. Fetch before
+editing, and rebase onto it if a push is rejected. Never force-push over its commits.
+
+- **Edit a deck** in a worktree of its branch. The existing ones are `~/code/mtg-<stem>`
+  (`git worktree list`). Add one with `git worktree add ~/code/mtg-<stem>
+  decks/<stem>/main` if it's missing, then commit and push there.
+- **New deck:** the branch is an orphan. Build it without checking out away from `main`:
+
+```bash
+cd ~/code/mtg && S=<stem>
+gauntlet import new.txt > /tmp/$S.deck.toml   # plus a /tmp/$S.criteria.toml
+tree=$(printf '100644 blob %s\t%s\n100644 blob %s\t%s\n' \
+  "$(git hash-object -w /tmp/$S.criteria.toml)" "$S.criteria.toml" \
+  "$(git hash-object -w /tmp/$S.deck.toml)" "$S.deck.toml" | git mktree)
+git branch "decks/$S/main" "$(git commit-tree "$tree" -m "$S: new deck — …")"
+git push -u origin "decks/$S/main"
+```
+
+The stem is the deck's identity, slugged from its name and never changed by a rename.
+The `name` inside the file is what the user sees.
 
 `.deck.toml` is progress-engine's format: `cards = [{ printing = "set/num" | name = "…",
 qty?, in = ["Category", …] }]` plus a `[categories]` table, and optional
 `name`/`description` at the top. Edit it in place for changes. For a new deck, write
-Archidekt text (below) and convert:
-
-```bash
-gauntlet import new.txt > ~/code/mtg/decks/<slug>.deck.toml
-```
+Archidekt text (below) and convert it with `gauntlet import`, as above.
 
 `check`, `play` and `gauntlet test` all read `.deck.toml` directly. Printing-only entries
 are named from gauntlet's index, which needs printings: run `gauntlet sync` once if `parse`
@@ -444,8 +468,8 @@ Used for new decks before `import`, and for showing a full list. One card per li
   Don't scatter categories to pad the list.
 - `[Sideboard]` / `[Maybeboard]` categories, or a `{noDeck}` flag, keep cards out of the
   deck proper.
-- For changes to a deck in the repo, edit the `.deck.toml`, commit, push, and reply with a
-  cuts/adds table and the reasoning. Print the full list for a new build or when asked.
+- For changes to a deck in the repo, edit the `.deck.toml` on its `decks/<stem>/main`
+  branch, commit, push, and reply with a cuts/adds table and the reasoning. Print the full list for a new build or when asked.
 
 ## Playtest it: `scryfall play`
 
