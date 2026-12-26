@@ -50,6 +50,32 @@ in {
       ];
     }
   ];
+
+  # Every generation brings the Windows install along: what modules/flake/windows.nix
+  # derives from this config (mounts, theme, input, Firefox policy, the shell and
+  # WSL payload of the pinned defenestrate) is written onto the 970 by
+  # `dfnstrate update`, the next time Windows is shut down cleanly.
+  # A timer starts it, not switch-to-configuration: a Windows left open (power
+  # cut, held power button) makes update refuse the volume, and a unit failing
+  # inside the switch would fail the activation and have deploy-rs roll Linux
+  # back. The timer is what switch restarts when the update changes, and it
+  # also fires at every boot, which catches up after a refused run once Windows
+  # has been shut down properly. Update is idempotent, so an unchanged run
+  # writes nothing.
+  systemd.services.windows-update = {
+    description = "Write this generation's Windows config onto the 970 (dfnstrate update)";
+    restartIfChanged = false;
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = lib.getExe inputs.self.windows.saturn.build.update;
+    };
+  };
+  systemd.timers.windows-update = {
+    wantedBy = ["timers.target"];
+    restartTriggers = [inputs.self.windows.saturn.build.update];
+    timerConfig.OnActiveSec = "10s";
+  };
+
   # Stock (vanilla mainline) kernel, not zen or another patch set: zen's patches
   # panicked every boot on 7.3.4-zen1 (a duplicated worker->task deref in
   # workqueue.c, https://github.com/zen-kernel/zen-kernel/issues/425) and took
@@ -194,6 +220,7 @@ in {
       memtest86 = true;
     };
     niri.enable = true;
+    tezzeret.enable = true;
     t3code-remotes.enable = true;
     # Tunnel is declared but stays down until `systemctl start wg-quick-vxn`.
     vpn.vxn.enable = true;

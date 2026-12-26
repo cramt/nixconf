@@ -49,6 +49,7 @@
     "stylix": "github:nix-community/stylix",
     "tack": "github:manic-systems/tack",
     "terranix": "github:cramt/terranix/empty-nested-types",
+    "tezzeret": "github:cramt/tezzeret/shell",
     "triskaidekaphile": "github:cramt/triskaidekaphile",
     "vintagestory-nix": "git+https://codeberg.org/PierreBorine/vintagestory-nix",
     "vixen-zed": "github:bearcove/vixen-zed",
@@ -558,6 +559,15 @@
     "rev": "980a523697b9d01a2ea081c2528346e1399d266b",
     "narHash": "sha256-8ge8vuiBfhrVeDqZc/9/xkd0wsiEsyDG8x1VC6vDYIk=",
     "lastModified": 1797592591,
+    "public": true
+  },
+  "tezzeret": {
+    "type": "github",
+    "owner": "cramt",
+    "repo": "tezzeret",
+    "rev": "689d408098c6326bb70a11021e8e80035883f64f",
+    "narHash": "sha256-XN6+sYh/gEhsuOkFgPSGdUOBq96Tg+ojfQ/VbK2S114=",
+    "lastModified": 1798242462,
     "public": true
   },
   "treefmt-nix": {

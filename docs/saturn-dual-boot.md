@@ -154,3 +154,14 @@ the launcher, not the power button: a Windows that stops without shutting
 down (power button held, reset, power cut) leaves its NTFS log for itself
 to replay, and `dfnstrate update` refuses the volume until Windows has
 booted once more and shut down.
+
+### 5. Keeping it up to date
+
+Switching saturn updates Windows too. `windows-update.timer` gets restarted
+whenever `.#windows.saturn.build.update` changes, and it also fires at every
+boot. Ten seconds later it runs `dfnstrate update` against the 970, outside
+the switch. If Windows was left open, the update refuses the volume and
+`windows-update.service` shows up in `systemctl --failed`, but the
+activation is untouched. Boot Windows, shut it down, and the next Linux boot
+catches up (or run `systemctl start windows-update` right away). See what it
+did with `journalctl -u windows-update`.
