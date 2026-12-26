@@ -61,7 +61,9 @@ in
               };
               features = lib.mkOption {
                 type = lib.types.listOf lib.types.str;
-                default = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];
+                # builder-rpc-v0: every member's daemon takes pipelined
+                # derivations (modules/networking/build-pool.nix).
+                default = [ "nixos-test" "benchmark" "big-parallel" "kvm" "builder-rpc-v0" ];
               };
               spare = lib.mkOption {
                 type = lib.types.bool;

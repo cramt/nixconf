@@ -16,7 +16,10 @@
     # Runs inside river, once WAYLAND_DISPLAY (and XWayland's DISPLAY) exist.
     init = pkgs.writeShellScript "tezzeret-init" ''
       ${pkgs.dbus}/bin/dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY
-      systemctl --user start --no-block tezzeret-session.target
+      # tezzeret-session.target is started by tezzeret's own `startup`
+      # (modules/hm-features/tezzeret.nix), not here: river closes every layer
+      # surface made before the window manager binds river_layer_shell_v1, so
+      # a shell that beats tezzeret to it loses its bar for good.
       # River and every window outlive the window manager, so if it ever
       # crashes, a new one picks them up. Leaving the session kills this too.
       until ${lib.getExe tezzeret}; do sleep 1; done

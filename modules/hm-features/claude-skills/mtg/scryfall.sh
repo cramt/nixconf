@@ -346,10 +346,15 @@ cmd_check() {
   local report
   report=$(mktemp) && trap 'rm -f "$report"' RETURN
 
-  local parsed
+  local parsed ident
   parsed=$(parse_decklist "$1")
+  # Which cards the commanders let in is a rule of the game, and Rulebreaker
+  # commanders change it card by card (The Unluckiest Planeswalker lets in
+  # Auras and basics of any identity). gauntlet reads each Rulebreaker and
+  # judges every card, so the rule is tested Rust rather than jq here.
+  ident=$(gauntlet identity "$1") || die "gauntlet could not judge colour identity for $1"
 
-  jq -n --argjson lines "$parsed" --slurpfile idx "$INDEX" \
+  jq -n --argjson lines "$parsed" --argjson ident "$ident" --slurpfile idx "$INDEX" \
     --arg housebans "$HOUSE_BANS" \
     --argjson bracket "$bracket" \
     --argjson maxtapped "$MAX_TAPPED_LANDS" \
@@ -373,6 +378,11 @@ cmd_check() {
     # disagree about it.
     | ($known | map(select(.outside)))       as $comps
     | ($known | map(select(.outside | not))) as $deck
+    # The colours the deck needs mana of: the identity, plus every colour a
+    # Rulebreaker let in. Equal to the identity for any other commander, so
+    # no other deck has its manabase numbers move.
+    | ($ident.colors | split("")) as $deckci
+    | ($ident.cards | map({key: (.name | keyname), value: .}) | from_entries) as $judged
 
     | {
         total: ([ $deck[] | .qty ] | add // 0),
@@ -389,12 +399,26 @@ cmd_check() {
         illegal: [ $known[]
           | select(.rec.commander_legal != "legal")
           | {name: .rec.name, status: .rec.commander_legal} ],
-        # Colour identity is the card-level field, never the mana cost: it also
-        # covers reminder text, activated-ability costs and the back of a MDFC.
-        # Array subtraction leaves whatever the commanders cannot support.
+        # Decided by `gauntlet identity`, which reads each commander
+        # Rulebreaker; this only reports it.
         color_identity_violations: [ $deck[]
-          | select((.rec.ci - $cmdci) | length > 0)
+          | select($judged[.rec.name | keyname].standing == "outside")
           | {name: .rec.name, identity: .rec.ci} ],
+        # Cards a Rulebreaker let in, said out loud so a pass shows why.
+        rulebreaker_admitted: [ $deck[]
+          | $judged[.rec.name | keyname] as $j
+          | select($j.standing == "rulebreaker" or $j.standing == "chosen_color")
+          | {name: .rec.name, identity: .rec.ci, by: $j.by}
+            + (if $j.color then {color: $j.color} else {} end) ],
+        # Outside the identity, and nothing can say whether that is legal: a
+        # Rulebreaker gauntlet cannot read (Alesha), or a card missing from
+        # the index gauntlet reads. Never a pass.
+        identity_unjudged: [ $deck[]
+          | $judged[.rec.name | keyname] as $j
+          | select($j == null or $j.standing == "unjudged" or $j.standing == "unknown")
+          | {name: .rec.name,
+             why: ($j.why // "not in the gauntlet index; run: gauntlet sync")} ],
+        max_size: $ident.max_size,
         singleton_violations: [ $deck[]
           | select(.qty > 1)
           | select(((.rec | is_basic) or .rec.any_number) | not)
@@ -417,9 +441,9 @@ cmd_check() {
           # Karsten scales with land count, measured his way: MDFCs count 0.4 each.
           | ([ $deck[] | select(.rec | is_land) | .qty ] | add // 0) as $nland
           | ($nland + 0.4 * ([ $lands[] | select(.rec | is_mdfc) | .qty ] | add // 0)) as $efflands
-          | ($cmdci | map(. as $c | {($c): (
+          | ($deckci | map(. as $c | {($c): (
               [ $spells[] | .rec as $r
-                | ($cmdci | map(. as $k | $r | pips($k)) | map(select(. > 0)) | length) as $ncol
+                | ($deckci | map(. as $k | $r | pips($k)) | map(select(. > 0)) | length) as $ncol
                 | {name: $r.name, cost: $r.mana_cost,
                    # X costs price at X=2 (the Karsten "typical X" rule), not at X=0.
                    need: (karsten99(($r.cmc + 2 * ([($r.mana_cost // "") | split(" // ")[0] // "" | scan("\\{X\\}")] | length)) | floor; $r | pips($c))
@@ -429,7 +453,7 @@ cmd_check() {
               | .need = ((.need * $efflands / 41 * 10 | round) / 10))}) | add // {}) as $karsten
           # Sources counted the Karsten way: a land/spell MDFC is 0.8 of a source.
           | ([ $lands[].rec ]) as $pool
-          | ($cmdci | map(. as $c | {($c): ([ $lands[] | select(.rec | produces($cmdci; $pool) | index($c))
+          | ($deckci | map(. as $c | {($c): ([ $lands[] | select(.rec | produces($deckci; $pool) | index($c))
                 | .qty * (if .rec | is_mdfc then 0.8 else 1 end) ] | add // 0)}) | add // {}) as $src
           | {
               lands: $nland,
@@ -475,7 +499,8 @@ cmd_check() {
                  + (.color_identity_violations | length)
                  + (.singleton_violations | length)
                  + (.companion_identity_violations | length)
-                 + (if .total == 100 then 0 else 1 end))
+                 + (.identity_unjudged | length)
+                 + (if .total >= 100 and (.max_size == null or .total <= .max_size) then 0 else 1 end))
     | .legal = (.errors == 0)
     | .ok = (.legal and (.house_ban_violations | length) == 0)
     # Human-readable one-liner, duplicated to stderr by the caller. The script
@@ -484,10 +509,12 @@ cmd_check() {
     # green verdict imply otherwise.
     | .verdict = (if .ok then "PASS" else
         "FAIL: " + ([
-          (if .total != 100 then "\(.total) cards, expected 100" else empty end),
+          (if .total < 100 or (.max_size != null and .total > .max_size)
+           then "\(.total) cards, expected \(if .max_size == null then "at least 100" else .max_size end)" else empty end),
           (if (.unknown|length) > 0 then "\(.unknown|length) unknown card(s): \(.unknown|join(", "))" else empty end),
           (if (.illegal|length) > 0 then "\(.illegal|length) not commander-legal" else empty end),
           (if (.color_identity_violations|length) > 0 then "\(.color_identity_violations|length) outside colour identity \(.commander_identity|join(""))" else empty end),
+          (if (.identity_unjudged|length) > 0 then "\(.identity_unjudged|length) outside colour identity and unjudged: \(.identity_unjudged[0].why)" else empty end),
           (if (.singleton_violations|length) > 0 then "\(.singleton_violations|length) singleton violation(s)" else empty end),
           (if (.companion_identity_violations|length) > 0 then "companion outside colour identity" else empty end),
           (if (.house_ban_violations|length) > 0 then "house ban: \(.house_ban_violations|join(", "))" else empty end)

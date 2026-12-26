@@ -205,9 +205,18 @@ Run `scryfall check <file> <bracket>` and resolve everything it reports:
 - `color_identity_violations`: computed from the card's `color_identity` field, the only
   correct source. Do not infer identity from the mana cost: reminder text, activated
   ability costs and the back face of an MDFC all contribute.
+- **Rulebreaker commanders** (The Unluckiest Planeswalker: Auras and basics of any identity;
+  Tolabow: one extra colour for instants and sorceries; Whtz: no maximum deck size) change
+  what the deck may hold, not the commander's identity. `gauntlet identity` reads each
+  Rulebreaker off the card and `check` uses it: cards it lets in are listed under
+  `rulebreaker_admitted`, and anything it can't judge (Alesha) is in `identity_unjudged` and
+  fails the verdict. Karsten prices every colour the deck's cards need
+  (`gauntlet identity`'s `colors`), while `scryfall lands` and Arcane Signet still see only the
+  identity.
 - `singleton_violations`: duplicates that aren't basic lands or cards whose own text allows
   any number.
-- `total`: must be exactly 100 including the commander.
+- `total`: must be exactly 100 including the commander, or at least 100 under a commander
+  with no maximum deck size (`max_size` null).
 - `house_ban_violations` and `game_changer_count` → bracket floor.
 
 **Read the verdict, not a projection of it.** `check` prints `PASS` or a one-line `FAIL: …`

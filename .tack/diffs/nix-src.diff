@@ -42,10 +42,519 @@ diff --git a/doc/manual/source/protocols/json/schema/build-result-v1.yaml b/doc/
  "$defs":
    success:
      type: object
+diff --git a/doc/manual/source/store/building.md b/doc/manual/source/store/building.md
+--- a/doc/manual/source/store/building.md
++++ b/doc/manual/source/store/building.md
+@@ -33,14 +33,14 @@
+    (Builder processes have no idea what the consumer of their standard output and error does with the pseudo-terminal master, only that they are indeed consumed so buffers do not fill up etc. and writes to each output standard stream will continue to succeed.
+    In practice, Nix will store the log in `/nix/var/log/nix`)
+ 
+-3. Processing the outputs after the builder has exited.
++3. Processing the outputs.
+ 
+-   The builder process on exit should have left behind files for each output the derivation is supposed to produce.
+-   The files must be processed to turn them into bona fide store objects.
+-   If the processing succeeds, those store objects are associated with the derivation as (the results of) a successful build.
++   Traditionally, this happens only after the builder has exited: the builder process should have left behind files for each output the derivation is supposed to produce, and those files are processed to turn them into bona fide store objects.
++   Alternatively, the builder may send messages to Nix while it's running, creating filesystem objects and linking them to an output name.
++   This allows outputs to be processed concurrently during the build, allows outputs to depend on other newly created store objects, and also resolves some tricky issues with content-addressing and output-to-output references.
++   If the processing succeeds, the resulting store objects are associated with the derivation as (the results of) a successful build.
+ 
+-Step (3) is done by Nix externally to the build itself, which is just steps (1) and (2).
+-In step (3), just inert data is processed, since the builder process has exited or been killed by then.
++Step (3) is done by Nix, either externally to the build (in the traditional case, operating on the inert data left behind after the builder has exited or been killed) or concurrently with it (in the IPC case).
+ Step (1) however is best described not from Nix's perspective, but from the build process's perspective.
+ 
+ > **Explanation**
+@@ -176,8 +176,12 @@
+ 
+ ## Processing outputs
+ 
+-If the builder exited successfully, the following steps happen in order to turn the output directories left behind by the builder into proper store objects:
++There are two methods for processing outputs.
++But first, let us cover the requirements common to both methods.
+ 
++Regardless of which method is used, each output must be turned into a valid store object.
++This involves two steps:
++
+ - **Normalize the file permissions**
+ 
+   The files must conform to the model described in the [Exposing in OS file systems](./file-system-object/os-file-system.md) section.
+@@ -189,16 +193,26 @@
+   (The name part and the [store directory path] are ignored when scanning; an input's hash part that is neither followed by a `-` nor proceeded by a `/` still scans as a reference.)
+   Since these are potential runtime dependencies, Nix will register them as references of the output store object they occur in.
+ 
+-  Nix also scans for references from one output to another in the same way, because outputs are allowed to refer to each other.
++### Traditional (post-build) processing
+ 
+-  The outputs' references must form a [directed acyclic graph](@docroot@/glossary.md#gloss-directed-acyclic-graph).
+-  (This is not a special restriction for outputs; it is true for the references of all store objects in general.)
++With the traditional method, the builder process on exit should have left behind files for each output the derivation is supposed to produce.
++The files must be processed to turn them into bona fide store objects.
++If the processing succeeds, those store objects are associated with the derivation as (the results of) a successful build.
+ 
+-  In the case of derivations with output paths that are fixed in advance (i.e. [input-addressing] derivations, or [fixed content-addressing] derivations), the actual final store path to each output is used during the build if possible.
+-  For [floating content-addressing] derivations, however, the final store path is not known in advance by definition.
+-  Scratch store paths must therefore be used instead.
+-  Scanning will use those scratch paths, but then any output-to-be that contains such a scanned scratch path must be rewritten to instead use the final (content-addressed) path of the output in question.
++Nix also scans for references from one output to another in the same way, because outputs are allowed to refer to each other.
++The outputs' references must form a [directed acyclic graph](@docroot@/glossary.md#gloss-directed-acyclic-graph).
++(This is not a special restriction for outputs; it is true for the references of all store objects in general.)
+ 
++In the case of derivations with output paths that are fixed in advance (i.e. [input-addressing] derivations, or [fixed content-addressing] derivations), the actual final store path to each output is used during the build if possible.
++For [floating content-addressing] derivations, however, the final store path is not known in advance by definition.
++Scratch store paths must therefore be used instead.
++Scanning will use those scratch paths, but then any output-to-be that contains such a scanned scratch path must be rewritten to instead use the final (content-addressed) path of the output in question.
++
++In addition to output-to-output references, rewriting is also needed to support self-references in the content-addressing case.
++An output may contain its own store path digest, which is a self-reference.
++Hash functions which are secure cannot allow the easy calculation of the quasi-fixed points needed to support self-references "natively", so instead we replace all would-be self-references with a sentinel value, and then rewrite the sentinel value to be the final store path digest.
++Superficially, this post-hashing rewriting breaks the content address, but as the self-references are easily identified, the rewriting can be inverted to yield the original hashed data, allowing verifying the content address after all.
++
+ At this point, the file system data is in the proper form, and the valid acyclic reference data for each output is also calculated, so the outputs are added to the store as proper store objects.
+ Additionally, those store objects (at least in the case that they are [content-addressed][content-addressing]) can be associated with the derivation in the [build trace] in the record for a successful build.
+ 
+@@ -208,6 +222,50 @@
+ > The builder doesn't know whether Nix does or not, however, as it will have exited before the build directory is cleaned up, and it will not see any old build directory if (after a failed build) it is run again.
+ > The [`--keep-failed`](@docroot@/command-ref/opt-common.md#opt-keep-failed) option can be specified to keep the build directory in the case of a failing build.
+ 
++### Concurrent processing via IPC
++
++With this method, the builder communicates with Nix during the build using inter-process communication (IPC).
++
++> **Implementation detail**
++>
++> The current implementation, `builder-rpc-v0`, exposes its interface over a limited form of the Nix daemon socket.
++> Builders may use it either with their own implementation of the Nix protocol, or with the `nix store add` and `nix store submit-output` commands.
++>
++> Derivations with `builder-rpc-v0` in their set of [`requiredSystemFeatures`](@docroot@/language/advanced-attributes.md#adv-attr-requiredSystemFeatures)
++> will not receive output paths in their environment, and are expected to submit all outputs with the aforementioned commands or protocol.
++
++Instead of leaving files behind for Nix to process after exit, the builder explicitly requests the daemon create store objects one at a time, then sends commands assigning output names to the just-created store objects.
++
++Scanning for references proceeds as usual for each store object creation request, but the set of potential references to be scanned is greater: it includes both all inputs (as before) and also all previously-added store objects.
++This means, if output `bar` is supposed to reference output `foo`, `foo` should be created first, and `bar` second.
++
++All store objects being created are content-addressed (there is no support for input-addressed outputs with the IPC approach).
++When a store object is created, its content address store path will be calculated by Nix and then returned in the IPC response message.
++The builder then knows what store path to use in subsequent store objects in order for reference scanning to pick them up.
++
++This overall approach has several advantages:
++
++- **No Nix-side rewriting**
++
++  For content-addressed outputs, the builder is responsible for adding outputs in reference order, using the store paths from earlier adds in later ones.
++  This avoids the fragile rewriting that would otherwise be needed to fix up output-to-output references described above.
++  The builder, unlike Nix itself, is free to leverage domain-specific knowledge to do a better job. For example it can
++
++  - uncompress, rewrite, and then recompress man pages, to not miss references hidden by compression.
++
++  - make sure to rewrite data that is to be signed, like Apple binaries, before signing that data, so as not to invalidate any signatures by mistake.
++
++- **Pipelining**
++
++  Downstream builds that only need some outputs (e.g., a "dev" or "headers" output) can start without waiting for all outputs to be ready.
++  Nix doesn't yet implement this, but it could and should.
++
++The major *disadvantage* of this approach is that it doesn't yet support self-references.
++Unlike acyclic output-to-output references, self-references fundamentally do require rewriting.
++The output-to-output case was only a challenge in the traditional case because all the outputs were submitted simultaneously, whereas the self-reference case is fundamentally challenging because of what it means for a hash function to be secure, as described above.
++Neither batched (traditional) nor serial (IPC) submission of outputs can avoid this fundamental property of secure hash functions.
++We could add support for such rewriting just for self-references, as is done for the traditional post-build processing, but we haven't yet done so as the very point of the IPC approach is to free Nix from any obligation to rewrite black-box data in unsound ways.
++
+ [references]: ./store-object.md#references
+ [store path digest]: ./store-path.md#digest
+ [store object]: ./store-object.md
+diff --git a/src/libexpr/include/nix/expr/eval.hh b/src/libexpr/include/nix/expr/eval.hh
+--- a/src/libexpr/include/nix/expr/eval.hh
++++ b/src/libexpr/include/nix/expr/eval.hh
+@@ -237,7 +237,7 @@
+         line, column, functor, toString, right, wrong, structuredAttrs, json, allowedReferences, allowedRequisites,
+         disallowedReferences, disallowedRequisites, maxSize, maxClosureSize, builder, args, contentAddressed, impure,
+         outputHash, outputHashAlgo, outputHashMode, recurseForDerivations, description, self, epsilon, startSet,
+-        operator_, key, path, prefix, outputSpecified, __meta;
++        operator_, key, path, prefix, outputSpecified, __meta, requiredSystemFeatures;
+ 
+     Expr::AstSymbols exprSymbols;
+ 
+@@ -291,6 +291,7 @@
+             .prefix = alloc.create("prefix"),
+             .outputSpecified = alloc.create("outputSpecified"),
+             .__meta = alloc.create("__meta"),
++            .requiredSystemFeatures = alloc.create("requiredSystemFeatures"),
+             .exprSymbols = {
+                 .sub = alloc.create("__sub"),
+                 .lessThan = alloc.create("__lessThan"),
+diff --git a/src/libexpr/primops.cc b/src/libexpr/primops.cc
+--- a/src/libexpr/primops.cc
++++ b/src/libexpr/primops.cc
+@@ -11,6 +11,8 @@
+ #include "nix/store/names.hh"
+ #include "nix/store/path-references.hh"
+ #include "nix/store/store-api.hh"
++#include "nix/util/configuration.hh"
++#include "nix/util/strings.hh"
+ #include "nix/util/util.hh"
+ #include "nix/util/os-string.hh"
+ #include "nix/util/processes.hh"
+@@ -1561,6 +1563,7 @@
+ 
+     bool contentAddressed = false;
+     bool isImpure = false;
++    bool isSubmittingOutputs = false;
+     std::optional<std::string> outputHash;
+     std::optional<HashAlgorithm> outputHashAlgo;
+     std::optional<ContentAddressMethod> ingestionMethod;
+@@ -1695,6 +1698,22 @@
+                         handleOutputs(ss);
+                         break;
+                     }
++                    case EvalState::s.requiredSystemFeatures.getId(): {
++                        /* Only parsed to detect `builder-rpc-v0`; skip
++                           entirely unless the experimental feature is
++                           enabled. */
++                        if (!experimentalFeatureSettings.isEnabled(Xp::DynamicDerivations))
++                            break;
++                        state.forceList(*i->value, pos, context_below);
++                        for (auto elem : i->value->listView()) {
++                            auto name = state.forceString(*elem, context, pos, context_below);
++                            if (name == drvFeatureBuilderRpcV0) {
++                                isSubmittingOutputs = true;
++                                break;
++                            }
++                        }
++                        break;
++                    }
+                     default:
+                         break;
+                     }
+@@ -1736,6 +1755,15 @@
+ 
+                 } else {
+                     auto s = state.coerceToString(pos, *i->value, context, context_below, true).toOwned();
++
++                    /* Re-interpret the attribute's value as a list of
++                       strings.
++
++                       We may wish to warn here better future-compat
++                       later, e.g. requiring that it be a list of
++                       strings without spaces to begin with. */
++                    auto forceStringList = [&] { return tokenizeString<Strings>(s); };
++
+                     if (i->name == state.s.json) {
+                         warn(
+                             "In derivation '%s': setting structured attributes via '__json' is deprecated, and may be disallowed in future versions of Nix. Set '__structuredAttrs = true' instead.",
+@@ -1760,8 +1788,22 @@
+                             handleHashMode(s);
+                             break;
+                         case EvalState::s.outputs.getId():
+-                            handleOutputs(tokenizeString<Strings>(s));
++                            handleOutputs(forceStringList());
+                             break;
++                        case EvalState::s.requiredSystemFeatures.getId(): {
++                            /* Only parsed to detect `builder-rpc-v0`; skip
++                               entirely unless the experimental feature is
++                               enabled. */
++                            if (!experimentalFeatureSettings.isEnabled(Xp::DynamicDerivations))
++                                break;
++                            for (auto & name : forceStringList()) {
++                                if (name == drvFeatureBuilderRpcV0) {
++                                    isSubmittingOutputs = true;
++                                    break;
++                                }
++                            }
++                            break;
++                        }
+                         default:
+                             break;
+                         }
+@@ -1877,7 +1919,8 @@
+                 },
+         };
+ 
+-        drv.env["out"] = state.store->printStorePath(dof.path(*state.store, drvName, "out"));
++        if (!isSubmittingOutputs)
++            drv.env["out"] = state.store->printStorePath(dof.path(*state.store, drvName, "out"));
+         drv.outputs.insert_or_assign("out", std::move(dof));
+     }
+ 
+@@ -1889,7 +1932,8 @@
+         auto method = ingestionMethod.value_or(ContentAddressMethod::Raw::NixArchive);
+ 
+         for (auto & i : outputs) {
+-            drv.env[i] = hashPlaceholder(i);
++            if (!isSubmittingOutputs)
++                drv.env[i] = hashPlaceholder(i);
+             if (isImpure)
+                 drv.outputs.insert_or_assign(
+                     i,
+diff --git a/src/libstore/build/derivation-check.cc b/src/libstore/build/derivation-check.cc
+--- a/src/libstore/build/derivation-check.cc
++++ b/src/libstore/build/derivation-check.cc
+@@ -1,59 +1,100 @@
+ #include <queue>
+ 
++#include "nix/store/derivations.hh"
+ #include "nix/store/store-api.hh"
+ #include "nix/store/build-result.hh"
++#include "nix/util/hash.hh"
+ 
+ #include "derivation-check.hh"
+ 
+ namespace nix {
+ 
+-void checkCAFixedOutput(
++void checkCAOutput(
+     StoreDirConfig & store,
+     const StorePath & drvPath,
+     const DerivationOutput & outputSpec,
+     const ValidPathInfo & info,
++    const std::string & outputName,
+     Activity & act)
+ {
+-    if (const auto * dof = std::get_if<DerivationOutput::CAFixed>(&outputSpec.raw)) {
+-        auto & wanted = dof->ca.hash;
++    std::visit(
++        overloaded{
++            [&](const DerivationOutput::CAFixed & dof) {
++                auto & wanted = dof.ca.hash;
+ 
+-        /* Check wanted hash */
+-        assert(info.ca);
+-        auto & got = info.ca->hash;
+-        if (wanted != got) {
+-            /* Throw an error after registering the path as
+-               valid. */
+-            act.result(
+-                std::to_array<std::pair<std::string_view, Logger::Field>>({
+-                    {"nix.drv.path", store.printStorePath(drvPath)},
+-                    {"nix.hash.wanted", wanted.to_string(HashFormat::SRI, true)},
+-                    {"nix.hash.got", got.to_string(HashFormat::SRI, true)},
+-                }));
+-            throw BuildError(
+-                BuildResult::Failure::HashMismatch,
+-                "hash mismatch in fixed-output derivation '%s':\n  specified: %s\n     got:    %s",
+-                store.printStorePath(drvPath),
+-                wanted.to_string(HashFormat::SRI, true),
+-                got.to_string(HashFormat::SRI, true));
+-        }
+-        if (!info.references.empty()) {
+-            auto numViolations = info.references.size();
+-            throw BuildError(
+-                BuildResult::Failure::HashMismatch,
+-                "fixed-output derivations must not reference store paths: '%s' references %d distinct paths, e.g. '%s'",
+-                store.printStorePath(drvPath),
+-                numViolations,
+-                store.printStorePath(*info.references.begin()));
+-        }
+-    }
++                /* Check wanted hash */
++                assert(info.ca);
++                auto & got = info.ca->hash;
++                if (wanted != got) {
++                    /* Throw an error after registering the path as
++                       valid. */
++                    act.result(
++                        std::to_array<std::pair<std::string_view, Logger::Field>>({
++                            {"nix.drv.path", store.printStorePath(drvPath)},
++                            {"nix.hash.wanted", wanted.to_string(HashFormat::SRI, true)},
++                            {"nix.hash.got", got.to_string(HashFormat::SRI, true)},
++                        }));
++                    throw BuildError(
++                        BuildResult::Failure::HashMismatch,
++                        "hash mismatch in fixed-output derivation '%s':\n  specified: %s\n     got:    %s",
++                        store.printStorePath(drvPath),
++                        wanted.to_string(HashFormat::SRI, true),
++                        got.to_string(HashFormat::SRI, true));
++                }
++                if (!info.references.empty()) {
++                    auto numViolations = info.references.size();
++                    throw BuildError(
++                        BuildResult::Failure::HashMismatch,
++                        "fixed-output derivations must not reference store paths: '%s' references %d distinct paths, e.g. '%s'",
++                        store.printStorePath(drvPath),
++                        numViolations,
++                        store.printStorePath(*info.references.begin()));
++                }
++            },
++            [&](const DerivationOutput::CAFloating & dof) {
++                if (!info.ca.has_value()) {
++                    throw BuildError(
++                        BuildResult::Failure::OutputRejected,
++                        "floating content-addressing derivation '%s' output '%s' (at '%s') was not content-addressed",
++                        store.printStorePath(drvPath),
++                        outputName,
++                        store.printStorePath(info.path));
++                }
++                if (info.ca->method != dof.method) {
++                    throw BuildError(
++                        BuildResult::Failure::OutputRejected,
++                        "content-addressing derivation '%s' output '%s' (at '%s') was hashed with method '%s', expected '%s'",
++                        store.printStorePath(drvPath),
++                        outputName,
++                        store.printStorePath(info.path),
++                        info.ca->method.render(),
++                        dof.method.render());
++                }
++                if (info.ca->hash.algo != dof.hashAlgo) {
++                    throw BuildError(
++                        BuildResult::Failure::OutputRejected,
++                        "content-addressing derivation '%s' output '%s' (at '%s') was hashed with algorithm '%s', expected '%s'",
++                        store.printStorePath(drvPath),
++                        outputName,
++                        store.printStorePath(info.path),
++                        printHashAlgo(info.ca->hash.algo),
++                        printHashAlgo(dof.hashAlgo));
++                }
++            },
++            [&](const DerivationOutput::Deferred & _) {},
++            [&](const DerivationOutput::Impure & _) {},
++            [&](const DerivationOutput::InputAddressed & _) {},
++        },
++        outputSpec.raw);
+ }
+ 
+ void checkOutputs(
+     Store & store,
+     const StorePath & drvPath,
+-    const decltype(Derivation::outputs) & drvOutputs,
++    const BasicDerivation & drv,
+     const decltype(DerivationOptions<StorePath>::outputChecks) & outputChecks,
+     const std::map<std::string, ValidPathInfo> & outputs,
++    const std::map<std::string, StorePath> & otherOutputs,
+     Activity & act)
+ {
+     std::map<StorePath, const ValidPathInfo &> outputsByPath;
+@@ -66,10 +107,28 @@
+         const std::string & outputName = pair.first;
+         const auto & info = pair.second;
+ 
+-        auto * outputSpec = get(drvOutputs, outputName);
+-        assert(outputSpec);
++        auto * outputSpec = get(drv.outputs, outputName);
++        if (!outputSpec) {
++            throw BuildError(
++                BuildResult::Failure::OutputRejected,
++                "builder for '%s' submitted unknown output '%s' (Valid outputs are [%s])",
++                store.printStorePath(drvPath),
++                outputName,
++                concatMapStringsSep(", ", outputs, [](auto & o) { return o.first; }));
++        }
++
++        if (outputPathName(drv.name, outputName) != info.path.name()) {
++            throw BuildError(
++                BuildResult::Failure::OutputRejected,
++                "derivation '%s' output '%s' (at '%s') was named '%s', expected '%s'",
++                store.printStorePath(drvPath),
++                outputName,
++                store.printStorePath(info.path),
++                info.path.name(),
++                outputPathName(drv.name, outputName));
++        }
+ 
+-        checkCAFixedOutput(store, drvPath, *outputSpec, info, act);
++        checkCAOutput(store, drvPath, *outputSpec, info, outputName, act);
+ 
+         /* Compute the closure and closure size of some output. This
+            is slightly tricky because some of its references (namely
+@@ -134,9 +193,9 @@
+                             [&](const OutputName & refOutputName) {
+                                 if (auto output = get(outputs, refOutputName))
+                                     spec.insert(output->path);
++                                else if (auto otherPath = get(otherOutputs, refOutputName))
++                                    spec.insert(*otherPath);
+                                 else {
+-                                    std::string outputsListing =
+-                                        concatMapStringsSep(", ", outputs, [](auto & o) { return o.first; });
+                                     throw BuildError(
+                                         BuildResult::Failure::OutputRejected,
+                                         "derivation '%s' output check for '%s' contains output name '%s',"
+@@ -145,7 +204,7 @@
+                                         store.printStorePath(drvPath),
+                                         outputName,
+                                         refOutputName,
+-                                        outputsListing);
++                                        concatMapStringsSep(", ", outputs, [](auto & o) { return o.first; }));
+                                 }
+                             }},
+                         i);
+diff --git a/src/libstore/build/derivation-check.hh b/src/libstore/build/derivation-check.hh
+--- a/src/libstore/build/derivation-check.hh
++++ b/src/libstore/build/derivation-check.hh
+@@ -8,15 +8,16 @@
+ namespace nix {
+ 
+ /**
+- * If outputSpec is a CAFixed output, check that the actual output described in
+- * info meets the requirements for a CAFixed output. Do nothing if outputSpec is
+- * not a CAFixed output.
++ * If outputSpec is a CAFixed or CAFloating output, check that the actual output described in
++ * info meets the requirements for a CA output.
++ * Do nothing if outputSpec is not a CAFixed or CAFloating output.
+  */
+-void checkCAFixedOutput(
++void checkCAOutput(
+     StoreDirConfig & store,
+     const StorePath & drvPath,
+     const DerivationOutput & outputSpec,
+     const ValidPathInfo & info,
++    const std::string & outputName,
+     Activity & act);
+ 
+ /**
+@@ -28,13 +29,18 @@
+  * needed info like the NAR size. However, the external (not other
+  * output) references of the output must be valid, so we can compute the
+  * closure size.
++ *
++ * `otherOutputs` gives the paths of outputs not being checked now
++ * (those submitted earlier, or to be registered later), so that checks
++ * can name them.
+  */
+ void checkOutputs(
+     Store & store,
+     const StorePath & drvPath,
+-    const decltype(Derivation::outputs) & drvOutputs,
++    const BasicDerivation & drv,
+     const decltype(DerivationOptions<StorePath>::outputChecks) & drvOptions,
+     const std::map<std::string, ValidPathInfo> & outputs,
++    const std::map<std::string, StorePath> & otherOutputs,
+     Activity & act);
+ 
+ } // namespace nix
 diff --git a/src/libstore/build-result.cc b/src/libstore/build-result.cc
 --- a/src/libstore/build-result.cc
 +++ b/src/libstore/build-result.cc
-@@ -187,6 +187,17 @@
+@@ -1,4 +1,5 @@
+ #include "nix/store/build-result.hh"
++#include "nix/store/store-dir-config.hh"
+ #include "nix/util/json-utils.hh"
+ #include "nix/util/provenance.hh"
+ #include "nix/util/terminal.hh"
+@@ -166,6 +167,22 @@
+     logger->result(act, Logger::Metadata(fields));
+ }
+ 
++void logOutputPublished(
++    const StoreDirConfig & store,
++    ActivityId act,
++    const StorePath & drvPath,
++    std::string_view outputName,
++    const StorePath & outPath)
++{
++    nlohmann::json json{
++        {"drvPath", store.printStorePath(drvPath)},
++        {"output", std::string(outputName)},
++        {"outPath", store.printStorePath(outPath)},
++    };
++    std::vector<std::pair<std::string_view, Logger::Field>> fields{{outputPublishedField, &json}};
++    logger->result(act, Logger::Metadata(fields));
++}
++
+ } // namespace nix
+ 
+ namespace nlohmann {
+@@ -187,6 +204,17 @@
      if (br.cpuSystem.has_value()) {
          res["cpuSystem"] = br.cpuSystem->count();
      }
@@ -63,7 +572,7 @@ diff --git a/src/libstore/build-result.cc b/src/libstore/build-result.cc
  
      // Handle success or failure variant
      std::visit(
-@@ -227,6 +238,18 @@
+@@ -227,6 +255,18 @@
      if (auto cpuSystem = optionalValueAt(json, "cpuSystem")) {
          br.cpuSystem = std::chrono::microseconds(getUnsigned(*cpuSystem));
      }
@@ -82,6 +591,264 @@ diff --git a/src/libstore/build-result.cc b/src/libstore/build-result.cc
  
      // Determine success or failure based on success field
      bool success = getBoolean(valueAt(json, "success"));
+diff --git a/src/libstore/content-address.cc b/src/libstore/content-address.cc
+--- a/src/libstore/content-address.cc
++++ b/src/libstore/content-address.cc
+@@ -1,5 +1,6 @@
+ #include "nix/util/args.hh"
+ #include "nix/store/content-address.hh"
++#include "nix/util/file-content-address.hh"
+ #include "nix/util/split.hh"
+ #include "nix/util/json-utils.hh"
+ 
+@@ -133,6 +134,20 @@
+     }
+ }
+ 
++FileSerialisationMethod ContentAddressMethod::getFileSerialisationMethod() const
++{
++    switch (raw) {
++    case ContentAddressMethod::Raw::Flat:
++    case ContentAddressMethod::Raw::Text:
++        return FileSerialisationMethod::Flat;
++    case ContentAddressMethod::Raw::NixArchive:
++    case ContentAddressMethod::Raw::Git:
++        return FileSerialisationMethod::NixArchive;
++    default:
++        assert(false);
++    }
++}
++
+ std::string ContentAddress::render() const
+ {
+     return renderPrefixModern(method) + this->hash.to_string(HashFormat::Nix32, true);
+diff --git a/src/libstore/daemon.cc b/src/libstore/daemon.cc
+--- a/src/libstore/daemon.cc
++++ b/src/libstore/daemon.cc
+@@ -1,4 +1,7 @@
+ #include "nix/store/daemon.hh"
++#include "nix/store/build-result.hh"
++#include "nix/util/configuration.hh"
++#include "nix/util/file-content-address.hh"
+ #include "nix/util/signals.hh"
+ #include "nix/store/worker-protocol.hh"
+ #include "nix/store/worker-protocol-connection.hh"
+@@ -21,6 +24,7 @@
+ #include "nix/util/provenance.hh"
+ #include "nix/util/async.hh"
+ 
++#include <algorithm>
+ #include <variant>
+ 
+ #ifndef _WIN32 // TODO need graceful async exit support on Windows?
+@@ -236,6 +240,11 @@
+     {
+         if (clientVersion.number < WorkerProto::Version::Number{1, 20} || !supportsJSON())
+             return;
++        /* A client that didn't ask for published outputs may not
++           expect results about a build that is still running. */
++        if (!clientVersion.features.contains(WorkerProto::featurePipelinedOutputs)
++            && std::ranges::any_of(fields, [](auto & f) { return f.first == outputPublishedField; }))
++            return;
+         StringSink buf;
+         buf << STDERR_RESULT_STRINGLY << act;
+         writeMetadata(buf, fields, true);
+@@ -382,6 +391,36 @@
+     WorkerProto::ReadConn rconn(conn);
+     WorkerProto::WriteConn wconn(conn);
+ 
++    if (recursive == daemon::RecursiveFlag::RecursiveSubmitted) {
++        // Limit valid calls to reduce opportunities for nonreproducability in builds
++        // Since this is an allowlist, it's easiest to put it at the top before the switch
++        static constexpr std::array validOperations = {
++            // All the types of "Add" should be allowed
++            WorkerProto::Op::AddToStore,
++            WorkerProto::Op::AddMultipleToStore,
++            WorkerProto::Op::AddToStoreNar,
++            WorkerProto::Op::AddToStoreScanning,
++            // SubmitOutput is designed specifically for this use case
++            WorkerProto::Op::SubmitOutput,
++            // Used by nix cli, should never change actual outputs
++            WorkerProto::Op::AddTempRoot,
++            // Used by nix cli, restricted store will prevent it from seeing derivations it shouldn't
++            WorkerProto::Op::IsValidPath,
++        };
++        if (std::ranges::find(validOperations, op) == validOperations.end()) {
++            throw Error("Operation %d not allowed inside derivation", op);
++        }
++    } else {
++        // Operations designed only for the experimental builder-rpc-v0 should never be exposed outside
++        // derivaitons that use it.
++        // AddToStoreScanning is still acceptable in ordinary recursive derivations, though.
++        // Throw the same error we do when using an unknown operation.
++        if (op == WorkerProto::Op::SubmitOutput
++            || (op == WorkerProto::Op::AddToStoreScanning && recursive == daemon::RecursiveFlag::NotRecursive)) {
++            throw Error("invalid operation %1%", op);
++        }
++    }
++
+     switch (op) {
+ 
+     case WorkerProto::Op::IsValidPath: {
+@@ -896,7 +935,7 @@
+ 
+         // FIXME: use some setting in recursive mode. Will need to use
+         // non-global variables.
+-        if (!recursive)
++        if (recursive == RecursiveFlag::NotRecursive)
+             clientSettings.apply(trusted);
+ 
+         logger->stopWork();
+@@ -1156,6 +1195,55 @@
+         break;
+     }
+ 
++    case WorkerProto::Op::AddToStoreScanning: {
++        auto name = readString(conn.from);
++        auto camStr = readString(conn.from);
++
++        experimentalFeatureSettings.require(Xp::DynamicDerivations);
++
++        if (!conn.protoVersion.features.contains(WorkerProto::featureAddToStoreScanning))
++            throw Error("Adding to store with scanning was requested, but not supported in negotiated protocol");
++
++        if (recursive == daemon::RecursiveFlag::NotRecursive)
++            throw Error(
++                "AddToStoreScanning only valid within derivation with `builder-rpc-v0` or `recursive-nix` feature");
++
++        auto & submitStore = require<SubmitStore>(*store);
++
++        logger->startWork();
++        auto pathInfo = [&]() {
++            // NB: FramedSource must be out of scope before logger->stopWork();
++            // FIXME: this means that if there is an error
++            // half-way through, the client will keep sending
++            // data, since we haven't sent it the error yet.
++            auto [contentAddressMethod, hashAlgo] = ContentAddressMethod::parseWithAlgo(camStr);
++            FramedSource source(conn.from);
++            FileSerialisationMethod dumpMethod = contentAddressMethod.getFileSerialisationMethod();
++            return submitStore.addToStoreScanning(source, name, dumpMethod, contentAddressMethod, hashAlgo);
++        }();
++        logger->stopWork();
++
++        WorkerProto::Serialise<ValidPathInfo>::write(*store, wconn, *pathInfo);
++        break;
++    }
++
++    case WorkerProto::Op::SubmitOutput: {
++        experimentalFeatureSettings.require(Xp::DynamicDerivations);
++        if (recursive != daemon::RecursiveFlag::RecursiveSubmitted)
++            throw Error("SubmitOutput only valid within derivation with `builder-rpc-v0` feature");
++
++        auto path = WorkerProto::Serialise<SingleDerivedPath>::read(*store, rconn);
++        auto output = WorkerProto::Serialise<OutputName>::read(*store, rconn);
++
++        auto & submitStore = require<SubmitStore>(*store);
++
++        logger->startWork();
++        submitStore.submitOutput(path, output);
++        logger->stopWork();
++        conn.to << 1;
++        break;
++    }
++
+     default:
+         throw Error("invalid operation %1%", op);
+     }
+@@ -1179,7 +1267,7 @@
+        still trigger the interrupt after we've cleared it. */
+     Finally clearInterrupt([]() { setInterrupted(false); });
+ 
+-    auto monitor = !recursive ? std::make_unique<MonitorFdHup>(from.fd) : nullptr;
++    auto monitor = (recursive == RecursiveFlag::NotRecursive) ? std::make_unique<MonitorFdHup>(from.fd) : nullptr;
+     (void) monitor; // suppress warning
+     ReceiveInterrupts receiveInterrupts;
+ 
+@@ -1195,9 +1283,17 @@
+ #endif
+ 
+     /* Exchange the greeting. */
+-    auto localVersion = WorkerProto::latest;
+-    if (recursive)
++    WorkerProto::Version localVersion;
++
++    if (recursive == RecursiveFlag::RecursiveSubmitted) {
++        localVersion = WorkerProto::builderRpcV0;
++    } else if (recursive == RecursiveFlag::Recursive) {
++        localVersion = WorkerProto::latest;
+         localVersion.features.insert(std::string{WorkerProto::featureDisableSetOptions});
++        localVersion.features.insert(std::string{WorkerProto::featureAddToStoreScanning});
++    } else {
++        localVersion = WorkerProto::latest;
++    }
+     if (!experimentalFeatureSettings.isEnabled(Xp::Provenance))
+         localVersion.features.erase(std::string(WorkerProto::featureProvenance));
+ 
+@@ -1217,7 +1313,7 @@
+     auto tunnelLogger = new TunnelLogger(conn.to, conn.protoVersion);
+     auto prevLogger = logger;
+     // FIXME
+-    if (!recursive) {
++    if (recursive == RecursiveFlag::NotRecursive) {
+         logger = tunnelLogger;
+         applyJSONLogger();
+     }
+diff --git a/src/libstore/derivations.cc b/src/libstore/derivations.cc
+--- a/src/libstore/derivations.cc
++++ b/src/libstore/derivations.cc
+@@ -1,4 +1,5 @@
+ #include "nix/store/derivations.hh"
++#include "nix/store/derivation-options.hh"
+ #include "nix/store/downstream-placeholder.hh"
+ #include "nix/store/store-api.hh"
+ #include "nix/util/types.hh"
+@@ -1315,8 +1316,35 @@
+         return *hashModulo_;
+     };
+ 
++    /* With the `builder-rpc-v0` experimental feature, outputs are
++       communicated to the builder over RPC rather than via environment
++       variables, so there are no environment variables named after
++       outputs to fill in or validate. Parsing the full
++       `derivation::Options` here also has the nice side effect that
++       validation catches malformed options. When the derivation has
++       input derivations, they must be passed along so that output
++       placeholders in path-valued options (e.g.
++       `exportReferencesGraph`) are recognized.
++
++       An input-addressed derivation with the feature gets its output
++       paths in its environment as usual, and submits outputs in place
++       from there; see `DerivationBuilderImpl::submitInPlace()`. */
++    bool rpcOutputs = !std::holds_alternative<DerivationType::InputAddressed>(drv.type().raw) && [&] {
++        auto * parsed = get(drv.structuredAttrs);
++        if constexpr (requires { drv.inputs.drvs; })
++            return derivationOptionsFromStructuredAttrs(store, drv.inputs.drvs, drv.env, parsed, /*shouldWarn=*/false)
++                       .requiredSystemFeatures.count(std::string{drvFeatureBuilderRpcV0})
++                   != 0;
++        else
++            return derivationOptionsFromStructuredAttrs(store, drv.env, parsed, /*shouldWarn=*/false)
++                       .requiredSystemFeatures.count(std::string{drvFeatureBuilderRpcV0})
++                   != 0;
++    }();
++
+     for (auto & [outputName, output] : drv.outputs) {
+         auto envHasRightPath = [&](const StorePath & actual, bool isDeferred = false) {
++            if (rpcOutputs)
++                return;
+             if constexpr (fillIn) {
+                 auto j = drv.env.find(outputName);
+                 /* Fill in mode: fill in missing or empty environment
+diff --git a/src/libstore/include/nix/store/build/derivation-builder.hh b/src/libstore/include/nix/store/build/derivation-builder.hh
+--- a/src/libstore/include/nix/store/build/derivation-builder.hh
++++ b/src/libstore/include/nix/store/build/derivation-builder.hh
+@@ -5,6 +5,7 @@
+ #include <nlohmann/json_fwd.hpp>
+ 
+ #include "nix/store/build-result.hh"
++#include "nix/store/daemon.hh"
+ #include "nix/store/derivation-options.hh"
+ #include "nix/store/build/derivation-building-misc.hh"
+ #include "nix/store/derivations.hh"
 diff --git a/src/libstore/include/nix/store/build-result.hh b/src/libstore/include/nix/store/build-result.hh
 --- a/src/libstore/include/nix/store/build-result.hh
 +++ b/src/libstore/include/nix/store/build-result.hh
@@ -114,6 +881,301 @@ diff --git a/src/libstore/include/nix/store/build-result.hh b/src/libstore/inclu
      bool operator==(const BuildResult &) const noexcept;
      std::strong_ordering operator<=>(const BuildResult &) const noexcept;
  
+@@ -254,6 +276,26 @@
+ void logBuildResult(ActivityId act, const KeyedBuildResult & result);
+ 
+ /**
++ * The field-only result a build logs when an output it submitted
++ * (`nix store submit-output`) is valid before the build ends.
++ */
++constexpr std::string_view outputPublishedField = "nix.build.output-published";
++
++/**
++ * Log, on the build's activity `act`, that output `outputName` of
++ * `drvPath` is registered at `outPath` while the build still runs, as
++ * the field `nix.build.output-published` with the value
++ * `{"drvPath": ..., "output": ..., "outPath": ...}`. The daemon
++ * forwards it only to clients that negotiated `pipelined-outputs`.
++ */
++void logOutputPublished(
++    const StoreDirConfig & store,
++    ActivityId act,
++    const StorePath & drvPath,
++    std::string_view outputName,
++    const StorePath & outPath);
++
++/**
+  * Flags tracking different types of build failures for exit status computation.
+  */
+ struct ExitStatusFlags
+diff --git a/src/libstore/include/nix/store/content-address.hh b/src/libstore/include/nix/store/content-address.hh
+--- a/src/libstore/include/nix/store/content-address.hh
++++ b/src/libstore/include/nix/store/content-address.hh
+@@ -131,6 +131,15 @@
+      * for hashing file systeme objects.
+      */
+     FileIngestionMethod getFileIngestionMethod() const;
++
++    /**
++     * The FileSerialisationMethod that is recommended for this content addressing method.
++     * In some circumstances, other methods are also valid.
++     * Note that `Git` is mapped to `NixArchive`, even though it could represent a single file.
++     * There is no support for flat serialisation of merkle objects; and even if there were,
++     * it would be unable to represent executable files.
++     */
++    FileSerialisationMethod getFileSerialisationMethod() const;
+ };
+ 
+ /*
+diff --git a/src/libstore/include/nix/store/daemon.hh b/src/libstore/include/nix/store/daemon.hh
+--- a/src/libstore/include/nix/store/daemon.hh
++++ b/src/libstore/include/nix/store/daemon.hh
+@@ -8,7 +8,11 @@
+ 
+ namespace nix::daemon {
+ 
+-enum RecursiveFlag : bool { NotRecursive = false, Recursive = true };
++enum struct RecursiveFlag {
++    NotRecursive = 0,
++    Recursive = 1,
++    RecursiveSubmitted = 2,
++};
+ 
+ /**
+  * Serve a client on the given file descriptors.
+diff --git a/src/libstore/include/nix/store/derivations.hh b/src/libstore/include/nix/store/derivations.hh
+--- a/src/libstore/include/nix/store/derivations.hh
++++ b/src/libstore/include/nix/store/derivations.hh
+@@ -16,6 +16,11 @@
+ 
+ namespace nix {
+ 
++/**
++ * String to include in requiredSystemFeatures to enable builder-rpc-v0
++ */
++static constexpr std::string_view drvFeatureBuilderRpcV0 = "builder-rpc-v0";
++
+ struct StoreDirConfig;
+ struct Provenance;
+ 
+diff --git a/src/libstore/include/nix/store/local-store.hh b/src/libstore/include/nix/store/local-store.hh
+--- a/src/libstore/include/nix/store/local-store.hh
++++ b/src/libstore/include/nix/store/local-store.hh
+@@ -312,6 +312,20 @@
+         RepairFlag repair,
+         std::shared_ptr<const Provenance> provenance) override;
+ 
++    // Designed to be used from RestrictedStore,
++    // allows filtering the references while scanning.
++    // Not an entirely separate function in order to reduce duplication
++    StorePath addToStoreFromDump(
++        Source & dump,
++        std::string_view name,
++        FileSerialisationMethod dumpMethod,
++        ContentAddressMethod hashMethod,
++        HashAlgorithm hashAlgo,
++        const StorePathSet & references,
++        RepairFlag repair,
++        bool filterReferences,
++        std::shared_ptr<const Provenance> provenance = nullptr);
++
+     void addTempRoots(const StorePathSet & paths, bool skipIfSlow) override;
+ 
+ private:
+diff --git a/src/libstore/include/nix/store/meson.build b/src/libstore/include/nix/store/meson.build
+--- a/src/libstore/include/nix/store/meson.build
++++ b/src/libstore/include/nix/store/meson.build
+@@ -96,6 +96,7 @@
+   'store-open.hh',
+   'store-reference.hh',
+   'store-registration.hh',
++  'submit-store.hh',
+   'uds-remote-store.hh',
+   'worker-protocol-connection.hh',
+   'worker-protocol-impl.hh',
+diff --git a/src/libstore/include/nix/store/remote-store.hh b/src/libstore/include/nix/store/remote-store.hh
+--- a/src/libstore/include/nix/store/remote-store.hh
++++ b/src/libstore/include/nix/store/remote-store.hh
+@@ -6,6 +6,7 @@
+ #include <string>
+ 
+ #include "nix/store/store-api.hh"
++#include "nix/store/submit-store.hh"
+ #include "nix/util/sync.hh"
+ #include "nix/util/file-descriptor.hh"
+ #include "nix/store/gc-store.hh"
+@@ -50,7 +51,8 @@
+ struct RemoteStore : public virtual Store,
+                      public virtual GcStore,
+                      public virtual LogStore,
+-                     public virtual QueryActiveBuildsStore
++                     public virtual QueryActiveBuildsStore,
++                     public virtual SubmitStore
+ {
+ private:
+     void anchor() override;
+@@ -123,6 +125,15 @@
+ 
+     void registerDrvOutput(const Realisation & info) override;
+ 
++    void submitOutput(const SingleDerivedPath & path, const OutputName & output) override;
++
++    ref<const ValidPathInfo> addToStoreScanning(
++        Source & dump,
++        std::string_view name,
++        FileSerialisationMethod dumpMethod,
++        ContentAddressMethod hashMethod,
++        HashAlgorithm hashAlgo) override;
++
+     void queryRealisationUncached(
+         const DrvOutput &, Callback<std::shared_ptr<const UnkeyedRealisation>> callback) noexcept override;
+ 
+diff --git a/src/libstore/include/nix/store/restricted-store.hh b/src/libstore/include/nix/store/restricted-store.hh
+--- a/src/libstore/include/nix/store/restricted-store.hh
++++ b/src/libstore/include/nix/store/restricted-store.hh
+@@ -63,6 +63,18 @@
+     bool isAllowed(const DerivedPath & id);
+ 
+     /**
++     * Whether mounting dependencies inside the sandbox should happen,
++     * or if it should be entirely skipped.
++     */
++    virtual bool shouldModifySandbox() = 0;
++
++    /**
++     * Register a store path to an output name
++     * For builder-rpc-v0
++     */
++    virtual void submitOutput(const SingleDerivedPath & path, const OutputName & output) = 0;
++
++    /**
+      * Add 'path' to the set of paths that may be referenced by the
+      * outputs, and make it appear in the sandbox.
+      */
+@@ -90,7 +102,8 @@
+         }
+ 
+         try {
+-            addDependencyImpl(path);
++            if (shouldModifySandbox())
++                addDependencyImpl(path);
+             promise.set_value();
+         } catch (...) {
+             /* Notify all other waiters that we are done. */
+diff --git a/src/libstore/include/nix/store/store-api.hh b/src/libstore/include/nix/store/store-api.hh
+--- a/src/libstore/include/nix/store/store-api.hh
++++ b/src/libstore/include/nix/store/store-api.hh
+@@ -1,6 +1,7 @@
+ #pragma once
+ ///@file
+ 
++#include "nix/store/outputs-spec.hh"
+ #include "nix/store/path.hh"
+ #include "nix/store/derived-path.hh"
+ #include "nix/util/hash.hh"
+diff --git a/src/libstore/include/nix/store/submit-store.hh b/src/libstore/include/nix/store/submit-store.hh
+new file mode 100644
+--- /dev/null
++++ b/src/libstore/include/nix/store/submit-store.hh
+@@ -0,0 +1,37 @@
++#pragma once
++///@file
++
++#include "nix/store/store-api.hh"
++
++namespace nix {
++
++struct SubmitStore : public virtual Store
++{
++private:
++    void anchor() override;
++
++public:
++    inline static std::string operationName = "Submit outputs for a currently running derivation";
++
++    /**
++     * Submit an output for the current derivation.
++     * Only makes sense when running within a recursive-nix derivation
++     */
++    virtual void submitOutput(const SingleDerivedPath & path, const OutputName & output) = 0;
++
++    /**
++     * Add to store, scanning references.
++     * Only within a recursive-nix derivation, as there would otherwise be no known
++     * set of valid store paths
++     */
++    virtual ref<const ValidPathInfo> addToStoreScanning(
++        Source & dump,
++        std::string_view name,
++        FileSerialisationMethod dumpMethod = FileSerialisationMethod::NixArchive,
++        ContentAddressMethod hashMethod = ContentAddressMethod::Raw::NixArchive,
++        HashAlgorithm hashAlgo = HashAlgorithm::SHA256) = 0;
++
++    static SubmitStore & require(Store & store);
++};
++
++} // namespace nix
+diff --git a/src/libstore/include/nix/store/worker-protocol.hh b/src/libstore/include/nix/store/worker-protocol.hh
+--- a/src/libstore/include/nix/store/worker-protocol.hh
++++ b/src/libstore/include/nix/store/worker-protocol.hh
+@@ -129,6 +129,12 @@
+     static constexpr std::string_view featureQueryPathInfos = "queryPathInfos";
+ 
+     /**
++     * Static version for the `builder-rpc-v0` feature.
++     * Should never change, as any modification would be derivation-visible.
++     */
++    static const Version builderRpcV0;
++
++    /**
+      * Feature for transmitting `UnkeyedRealisation` and `DrvOutput`
+      * using drvPath (store path) instead of the old hash-based JSON format.
+      */
+@@ -166,6 +172,26 @@
+     static constexpr std::string_view featureStringlyResults = "stringly-results";
+ 
+     /**
++     * Feature for receiving a `nix.build.output-published` field-only
++     * result each time an input-addressed `builder-rpc-v0` build
++     * submits one of its outputs, which makes it valid before the
++     * build ends. Fields are sent with `STDERR_RESULT_STRINGLY`, so
++     * this needs `featureStringlyResults` as well; a client that lacks
++     * either gets no such results.
++     */
++    static constexpr std::string_view featurePipelinedOutputs = "pipelined-outputs";
++
++    /**
++     * Feature for enabling the `AddToStoreScanning` operation
++     */
++    static constexpr std::string_view featureAddToStoreScanning = "add-to-store-scanning";
++
++    /**
++     * Feature for enabling the `SubmitOutput` operation
++     */
++    static constexpr std::string_view featureSubmitOutput = "submit-output";
++
++    /**
+      * A unidirectional read connection, to be used by the read half of the
+      * canonical serializers below.
+      */
+@@ -291,6 +317,8 @@
+     QueryActiveBuilds = 48,
+     AddTempRoots = 49,
+     QueryPathInfos = 50,
++    SubmitOutput = 1000, // Only used within derivations with feature
++    AddToStoreScanning = 1001,
+ };
+ 
+ struct WorkerProto::ClientHandshakeInfo
+@@ -360,6 +388,8 @@
+ template<>
+ DECLARE_WORKER_SERIALISER(DerivedPath);
+ template<>
++DECLARE_WORKER_SERIALISER(SingleDerivedPath);
++template<>
+ DECLARE_WORKER_SERIALISER(BuildResult);
+ template<>
+ DECLARE_WORKER_SERIALISER(KeyedBuildResult);
 diff --git a/src/libstore/linux/build/linux-derivation-builder.cc b/src/libstore/linux/build/linux-derivation-builder.cc
 --- a/src/libstore/linux/build/linux-derivation-builder.cc
 +++ b/src/libstore/linux/build/linux-derivation-builder.cc
@@ -132,6 +1194,934 @@ diff --git a/src/libstore/linux/build/linux-derivation-builder.cc b/src/libstore
          }
          return;
      }
+diff --git a/src/libstore/local-store.cc b/src/libstore/local-store.cc
+--- a/src/libstore/local-store.cc
++++ b/src/libstore/local-store.cc
+@@ -1,5 +1,6 @@
+ #include "nix/store/local-store.hh"
+ #include "nix/store/globals.hh"
++#include "nix/store/path-references.hh"
+ #include "nix/util/git.hh"
+ #include "nix/util/archive.hh"
+ #include "nix/store/pathlocks.hh"
+@@ -1470,9 +1471,30 @@
+     RepairFlag repair,
+     std::shared_ptr<const Provenance> provenance)
+ {
++    return addToStoreFromDump(source0, name, dumpMethod, hashMethod, hashAlgo, references, repair, false, provenance);
++}
++
++StorePath LocalStore::addToStoreFromDump(
++    Source & source0,
++    std::string_view name,
++    FileSerialisationMethod dumpMethod,
++    ContentAddressMethod hashMethod,
++    HashAlgorithm hashAlgo,
++    const StorePathSet & originalReferences,
++    RepairFlag repair,
++    bool filterReferences,
++    std::shared_ptr<const Provenance> provenance)
++{
+     /* For computing the store path. */
+-    auto hashSink = std::make_unique<HashSink>(hashAlgo);
+-    TeeSource source{source0, *hashSink};
++    auto hashSink = std::make_shared<HashSink>(hashAlgo);
++    std::shared_ptr<Sink> sink = hashSink;
++    std::optional<PathRefScanSink> refSink = std::nullopt;
++    if (filterReferences) {
++        // Only scan if we really need to, since it's slower.
++        refSink = PathRefScanSink::fromPaths(originalReferences);
++        sink = std::make_shared<TeeSink>(*hashSink, *refSink);
++    }
++    TeeSource source{source0, *sink};
+     const LocalSettings & localSettings = config->getLocalSettings();
+ 
+     /* Read the source path into memory, but only if it's up to
+@@ -1525,8 +1547,9 @@
+     bool methodsMatch = static_cast<FileIngestionMethod>(dumpMethod) == hashMethod.getFileIngestionMethod();
+ 
+     /* If the methods don't match, our streaming hash of the dump is the
+-       wrong sort, and we need to rehash. */
+-    bool inMemoryAndDontNeedRestore = inMemory && methodsMatch;
++       wrong sort, and we need to rehash.
++       References are also in store path, if scanning we will need to move */
++    bool inMemoryAndDontNeedRestore = inMemory && methodsMatch && !filterReferences;
+ 
+     if (!inMemoryAndDontNeedRestore) {
+         /* Drain what we pulled so far, and then keep on pulling */
+@@ -1545,6 +1568,13 @@
+ 
+     auto [dumpHash, size] = hashSink->finish();
+ 
++    StorePathSet references;
++    if (refSink.has_value()) {
++        references = refSink->getResultPaths();
++    } else {
++        references = originalReferences;
++    }
++
+     auto desc = ContentAddressWithReferences::fromParts(
+         hashMethod,
+         methodsMatch ? dumpHash
+diff --git a/src/libstore/meson.build b/src/libstore/meson.build
+--- a/src/libstore/meson.build
++++ b/src/libstore/meson.build
+@@ -380,6 +380,7 @@
+   'store-dir-config.cc',
+   'store-reference.cc',
+   'store-registration.cc',
++  'submit-store.cc',
+   'uds-remote-store.cc',
+   'worker-protocol-connection.cc',
+   'worker-protocol.cc',
+diff --git a/src/libstore/remote-store.cc b/src/libstore/remote-store.cc
+--- a/src/libstore/remote-store.cc
++++ b/src/libstore/remote-store.cc
+@@ -1,5 +1,6 @@
+ #include "nix/store/path.hh"
+ #include "nix/store/store-api.hh"
++#include "nix/util/file-content-address.hh"
+ #include "nix/util/serialise.hh"
+ #include "nix/util/util.hh"
+ #include "nix/store/path-with-outputs.hh"
+@@ -91,10 +92,13 @@
+         StringSink saved;
+         TeeSource tee(conn.from, saved);
+         try {
+-            // The DisableSetOptions feature isn't in the `latest` constant because it is shared with the daemon,
+-            // which only adds the feature under certain conditions. Adding is easier than removing.
++            // The following features aren't in the `latest` constant because it is
++            // shared with the daemon, which only adds the features under certain conditions.
++            // Adding is easier than removing.
+             auto localVersion = WorkerProto::latest;
+             localVersion.features.insert(std::string{WorkerProto::featureDisableSetOptions});
++            localVersion.features.insert(std::string{WorkerProto::featureAddToStoreScanning});
++            localVersion.features.insert(std::string{WorkerProto::featureSubmitOutput});
+             if (!experimentalFeatureSettings.isEnabled(Xp::Provenance))
+                 localVersion.features.erase(std::string(WorkerProto::featureProvenance));
+ 
+@@ -516,22 +520,7 @@
+     RepairFlag repair,
+     std::shared_ptr<const Provenance> provenance)
+ {
+-    FileSerialisationMethod fsm;
+-    switch (hashMethod.getFileIngestionMethod()) {
+-    case FileIngestionMethod::Flat:
+-        fsm = FileSerialisationMethod::Flat;
+-        break;
+-    case FileIngestionMethod::NixArchive:
+-        fsm = FileSerialisationMethod::NixArchive;
+-        break;
+-    case FileIngestionMethod::Git:
+-        // Use NAR; Git is not a serialization method
+-        fsm = FileSerialisationMethod::NixArchive;
+-        break;
+-    default:
+-        assert(false);
+-    }
+-    if (fsm != dumpMethod)
++    if (hashMethod.getFileSerialisationMethod() != dumpMethod)
+         unsupported("RemoteStore::addToStoreFromDump doesn't support this `dumpMethod` `hashMethod` combination");
+     auto storePath = addCAToStore(dump, name, hashMethod, hashAlgo, references, repair, provenance)->path;
+     invalidatePathInfoCacheFor(storePath);
+@@ -618,6 +607,47 @@
+     conn.processStderr();
+ }
+ 
++void RemoteStore::submitOutput(const SingleDerivedPath & path, const OutputName & output)
++{
++    auto conn(getConnection());
++    if (!conn->protoVersion.features.contains(WorkerProto::featureSubmitOutput))
++        throw Error(
++            "the daemon does not support SubmitOutput, perhaps this is not in a derivation with the `builder-rpc-v0` feature?");
++
++    conn->startOp(WorkerProto::Op::SubmitOutput);
++    WorkerProto::Serialise<SingleDerivedPath>::write(*this, *conn, path);
++    conn->to << output;
++    conn.processStderr();
++    readInt(conn->from);
++}
++
++ref<const ValidPathInfo> RemoteStore::addToStoreScanning(
++    Source & dump,
++    std::string_view name,
++    FileSerialisationMethod dumpMethod,
++    ContentAddressMethod hashMethod,
++    HashAlgorithm hashAlgo)
++{
++    if (hashMethod.getFileSerialisationMethod() != dumpMethod)
++        unsupported("RemoteStore::addToStoreScanning doesn't support this `dumpMethod` `hashMethod` combination");
++
++    auto conn(getConnection());
++    if (!conn->protoVersion.features.contains(WorkerProto::featureAddToStoreScanning))
++        throw Error("the daemon does not support AddToStoreScanning, perhaps this is not in a recursive-nix builder?");
++
++    conn->startOp(WorkerProto::Op::AddToStoreScanning);
++    conn->to << name << hashMethod.renderWithAlgo(hashAlgo);
++
++    // The dump source may invoke the store, so we need to make some room.
++    connections->incCapacity();
++    {
++        Finally cleanup([&]() { connections->decCapacity(); });
++        conn.withFramedSink([&](Sink & sink) { dump.drainInto(sink); });
++    }
++
++    return make_ref<ValidPathInfo>(WorkerProto::Serialise<ValidPathInfo>::read(*this, *conn));
++}
++
+ void RemoteStore::queryRealisationUncached(
+     const DrvOutput & id, Callback<std::shared_ptr<const UnkeyedRealisation>> callback) noexcept
+ {
+diff --git a/src/libstore/restricted-store.cc b/src/libstore/restricted-store.cc
+--- a/src/libstore/restricted-store.cc
++++ b/src/libstore/restricted-store.cc
+@@ -1,8 +1,10 @@
+ #include "nix/store/restricted-store.hh"
+ #include "nix/store/build-result.hh"
++#include "nix/store/submit-store.hh"
+ #include "nix/util/callback.hh"
+ #include "nix/store/realisation.hh"
+ #include "nix/store/local-store.hh"
++#include "nix/util/repair-flag.hh"
+ 
+ namespace nix {
+ 
+@@ -38,7 +40,7 @@
+  * paths that are in the input closures of the build or were added via
+  * recursive Nix calls.
+  */
+-struct RestrictedStore : public virtual IndirectRootStore, public virtual GcStore
++struct RestrictedStore : public virtual IndirectRootStore, public virtual GcStore, public virtual SubmitStore
+ {
+ private:
+     void anchor() override;
+@@ -113,6 +115,15 @@
+ 
+     void registerDrvOutput(const Realisation & info) override;
+ 
++    void submitOutput(const SingleDerivedPath & path, const OutputName & output) override;
++
++    ref<const ValidPathInfo> addToStoreScanning(
++        Source & dump,
++        std::string_view name,
++        FileSerialisationMethod dumpMethod,
++        ContentAddressMethod hashMethod,
++        HashAlgorithm hashAlgo) override;
++
+     void queryRealisationUncached(
+         const DrvOutput & id, Callback<std::shared_ptr<const UnkeyedRealisation>> callback) noexcept override;
+ 
+@@ -256,6 +267,24 @@
+     throw Error("registerDrvOutput");
+ }
+ 
++void RestrictedStore::submitOutput(const SingleDerivedPath & path, const OutputName & output)
++{
++    goal.submitOutput(path, output);
++}
++
++ref<const ValidPathInfo> RestrictedStore::addToStoreScanning(
++    Source & dump,
++    std::string_view name,
++    FileSerialisationMethod dumpMethod,
++    ContentAddressMethod hashMethod,
++    HashAlgorithm hashAlgo)
++{
++    auto path = next->addToStoreFromDump(
++        dump, name, dumpMethod, hashMethod, hashAlgo, queryAllValidPaths(), RepairFlag::NoRepair, true);
++    goal.addDependency(path);
++    return queryPathInfo(path);
++}
++
+ void RestrictedStore::queryRealisationUncached(
+     const DrvOutput & id, Callback<std::shared_ptr<const UnkeyedRealisation>> callback) noexcept
+ // XXX: This should probably be allowed if the realisation corresponds to
+diff --git a/src/libstore/store-api.cc b/src/libstore/store-api.cc
+--- a/src/libstore/store-api.cc
++++ b/src/libstore/store-api.cc
+@@ -412,8 +412,13 @@
+     if (experimentalFeatureSettings.isEnabled(Xp::CaDerivations))
+         res.insert("ca-derivations");
+ 
+-    if (experimentalFeatureSettings.isEnabled(Xp::RecursiveNix))
++    if (experimentalFeatureSettings.isEnabled(Xp::RecursiveNix)) {
+         res.insert("recursive-nix");
++    }
++
++    if (experimentalFeatureSettings.isEnabled(Xp::DynamicDerivations)) {
++        res.insert(std::string{drvFeatureBuilderRpcV0});
++    }
+ 
+     return res;
+ }
+diff --git a/src/libstore/submit-store.cc b/src/libstore/submit-store.cc
+new file mode 100644
+--- /dev/null
++++ b/src/libstore/submit-store.cc
+@@ -0,0 +1,7 @@
++#include "nix/store/submit-store.hh"
++
++namespace nix {
++
++void SubmitStore::anchor() {}
++
++} // namespace nix
+diff --git a/src/libstore/unix/build/derivation-builder-impl.hh b/src/libstore/unix/build/derivation-builder-impl.hh
+--- a/src/libstore/unix/build/derivation-builder-impl.hh
++++ b/src/libstore/unix/build/derivation-builder-impl.hh
+@@ -134,6 +134,67 @@
+      */
+     OutputPathMap scratchOutputs;
+ 
++    /**
++     * Whether or not derivation is using outputs submitted via recursive-nix
++     */
++    bool usingSubmitted;
++    /**
++     * Output paths from the `SubmitOutput` store command
++     */
++    Sync<OutputPathMap> submittedOutputs;
++
++    /**
++     * Whether this is an input-addressed `builder-rpc-v0` derivation.
++     * Such a derivation gets its output paths in its environment as
++     * usual and submits outputs where it wrote them (`submitInPlace()`),
++     * which pipelines them: each is valid as soon as it is submitted.
++     */
++    bool submitsInPlace() const
++    {
++        return usingSubmitted && std::holds_alternative<DerivationType::InputAddressed>(derivationType.raw);
++    }
++
++    /**
++     * An output submitted in place that this build registered.
++     */
++    struct SubmittedBuilt
++    {
++        UnkeyedRealisation realisation;
++    };
++
++    /**
++     * An output submitted in place whose path was already valid (a
++     * substitution, or a copy from elsewhere), so the existing path
++     * was kept.
++     */
++    struct SubmittedAlreadyValid
++    {
++        StorePath path;
++    };
++
++    /**
++     * An output submitted in place during a check or repair build,
++     * which compares with or replaces outputs only at the end, along
++     * with the rest.
++     */
++    struct SubmittedForEnd
++    {};
++
++    using SubmittedInPlace = std::variant<SubmittedBuilt, SubmittedAlreadyValid, SubmittedForEnd>;
++
++    /**
++     * The path of an output submitted in place, once it is valid.
++     */
++    static const StorePath * submittedPath(const SubmittedInPlace & submitted);
++
++    /**
++     * The outputs an input-addressed `builder-rpc-v0` derivation
++     * submitted, by output name. The builder's daemon threads write it
++     * while the build runs, holding the lock for the whole submission;
++     * the end of the build reads it once they are gone.
++     */
++    Sync<std::map<std::string, SubmittedInPlace>> submittedInPlace;
++
+     const static std::filesystem::path homeDir;
+ 
+     /**
+@@ -180,6 +241,36 @@
+ 
+     bool isAllowed(const DerivedPath & req);
+ 
++    bool shouldModifySandbox() override
++    {
++        return !usingSubmitted;
++    }
++
++    void submitOutput(const SingleDerivedPath & path, const OutputName & output) override
++    {
++        if (submitsInPlace())
++            return submitInPlace(path, output);
++
++        auto submittedOutputs(this->submittedOutputs.lock());
++
++        auto * opaque = std::get_if<SingleDerivedPath::Opaque>(&path.raw());
++        if (!opaque)
++            throw Error(
++                "Attempted to submit Built path '%s' for output '%s'.\n"
++                " Only Opaque paths are supported, see https://github.com/NixOS/nix/issues/12727",
++                path.to_string(store),
++                output);
++
++        if (submittedOutputs->contains(output))
++            throw Error(
++                "Attempted to submit duplicate output '%s' (old '%s', new '%s')",
++                output,
++                store.printStorePath(*get(*submittedOutputs, output)),
++                store.printStorePath(opaque->path));
++
++        submittedOutputs->insert_or_assign(output, opaque->path);
++    };
++
+     friend struct RestrictedStore;
+ 
+     /**
+@@ -384,11 +475,58 @@
+ private:
+ 
+     /**
++     * `registerOutputs()` registers every output not submitted in place
++     * yet, where the builder left it, which has stopped.
++     */
++    struct AllUnsubmittedOutputs
++    {};
++
++    /**
++     * `registerOutputs()` registers one output being submitted in place,
++     * from a copy out of the reach of the builder, which still runs. Its
++     * ownership was checked before it was copied.
++     */
++    struct OutputCopy
++    {
++        std::string outputName;
++        std::filesystem::path path;
++    };
++
++    /**
+      * Check that the derivation outputs all exist and register them
+      * as valid.
++     *
++     * @param submitted The outputs submitted in place so far, which are
++     * already registered (or were already valid).
+      */
+-    SingleDrvOutputs registerOutputs();
++    SingleDrvOutputs registerOutputs(
++        const std::variant<AllUnsubmittedOutputs, OutputCopy> & which,
++        const std::map<std::string, SubmittedInPlace> & submitted);
+ 
++    /**
++     * Register output `outputName` of an input-addressed `builder-rpc-v0`
++     * derivation while the builder runs, from where the builder wrote
++     * it, and tell the client (`nix.build.output-published`).
++     *
++     * @throws Error if `path` isn't the output's path, the output is
++     * already submitted or hasn't been written, it refers to an output
++     * of the derivation not submitted yet, or it fails the derivation's
++     * output checks.
++     */
++    void submitInPlace(const SingleDerivedPath & path, const OutputName & outputName);
++
++    /**
++     * Reject an output the builder could have shared with someone
++     * else, before taking it into the store.
++     */
++    void
++    checkOutputOwnership(const std::string & outputName, const std::filesystem::path & actualPath, const PosixStat & st);
++
++    /**
++     * Check that the derivation outputs submitted by recursive-nix exist
++     * and attach them to the derivation
++     */
++    SingleDrvOutputs checkSubmittedOutputs();
+ protected:
+ 
+     /**
+diff --git a/src/libstore/unix/build/derivation-builder.cc b/src/libstore/unix/build/derivation-builder.cc
+--- a/src/libstore/unix/build/derivation-builder.cc
++++ b/src/libstore/unix/build/derivation-builder.cc
+@@ -1,4 +1,5 @@
+ #include "nix/store/build/derivation-builder.hh"
++#include "nix/util/configuration.hh"
+ #include "nix/util/file-system-at.hh"
+ #include "nix/util/file-system.hh"
+ #include "nix/store/local-store.hh"
+@@ -223,7 +224,7 @@
+ 
+     activeBuildHandle.reset();
+ 
+-    /* Terminate the recursive Nix daemon. */
++    /* Terminate the recursive Nix daemons. */
+     stopDaemon();
+ 
+     if (buildResult.cpuUser && buildResult.cpuSystem) {
+@@ -251,9 +252,14 @@
+         };
+     }
+ 
+-    /* Compute the FS closure of the outputs and register them as
+-       being valid. */
+-    auto builtOutputs = registerOutputs();
++    SingleDrvOutputs builtOutputs;
++    if (usingSubmitted && !submitsInPlace()) {
++        builtOutputs = checkSubmittedOutputs();
++    } else {
++        /* Compute the FS closure of the outputs and register them as
++           being valid. */
++        builtOutputs = registerOutputs(AllUnsubmittedOutputs{}, *submittedInPlace.lock());
++    }
+ 
+     cleanupBuild(true);
+ 
+@@ -481,7 +487,11 @@
+ 
+     /* Fire up a Nix daemon to process recursive Nix calls from the
+        builder. */
+-    if (drvOptions.getRequiredSystemFeatures(drv).count("recursive-nix"))
++    auto requiredFeatures = drvOptions.getRequiredSystemFeatures(drv);
++
++    usingSubmitted = requiredFeatures.count(drvFeatureBuilderRpcV0);
++
++    if (usingSubmitted || requiredFeatures.count("recursive-nix"))
+         startDaemon();
+ 
+     /* Run the builder. */
+@@ -843,7 +853,11 @@
+ 
+ void DerivationBuilderImpl::startDaemon()
+ {
+-    experimentalFeatureSettings.require(Xp::RecursiveNix);
++    if (usingSubmitted) {
++        experimentalFeatureSettings.require(Xp::DynamicDerivations);
++    } else {
++        experimentalFeatureSettings.require(Xp::RecursiveNix);
++    }
+ 
+     auto store = makeRestrictedStore(
+         [&] {
+@@ -866,7 +880,14 @@
+ 
+     chownToBuilder(socketPath);
+ 
+-    daemonThread = std::thread([this, store]() {
++    daemon::RecursiveFlag recursiveFlag;
++    if (usingSubmitted) {
++        recursiveFlag = daemon::RecursiveFlag::RecursiveSubmitted;
++    } else {
++        recursiveFlag = daemon::RecursiveFlag::Recursive;
++    }
++
++    daemonThread = std::thread([this, store, recursiveFlag]() {
+         while (true) {
+ 
+             /* Accept a connection. */
+@@ -888,10 +909,10 @@
+ 
+             auto doneFlag = make_ref<std::atomic_flag>();
+ 
+-            auto workerThread = std::thread([doneFlag, store, remote{std::move(remote)}]() {
++            auto workerThread = std::thread([doneFlag, store, remote{std::move(remote)}, recursiveFlag]() {
+                 try {
+                     daemon::processConnection(
+-                        store, FdSource(remote.get()), FdSink(remote.get()), NotTrusted, daemon::Recursive);
++                        store, FdSource(remote.get()), FdSink(remote.get()), NotTrusted, recursiveFlag);
+                     debug("terminated daemon connection");
+                 } catch (const Interrupted &) {
+                     debug("interrupted daemon connection");
+@@ -1125,8 +1146,127 @@
+     execve(drv.builder.c_str(), stringsToCharPtrs(args).data(), stringsToCharPtrs(envStrs).data());
+ }
+ 
+-SingleDrvOutputs DerivationBuilderImpl::registerOutputs()
++void DerivationBuilderImpl::checkOutputOwnership(
++    const std::string & outputName, const std::filesystem::path & actualPath, const PosixStat & st)
++{
++#ifndef __CYGWIN__
++    /* Check that the output is not group or world writable, as
++       that means that someone else can have interfered with the
++       build.  Also, the output should be owned by the build
++       user. */
++    if ((!S_ISLNK(st.st_mode) && (st.st_mode & (S_IWGRP | S_IWOTH)))
++        || (buildUser && st.st_uid != buildUser->getUID()))
++        throw BuildError(
++            BuildResult::Failure::OutputRejected,
++            "suspicious ownership or permission on %s for output '%s'; rejecting this build output",
++            PathFmt(actualPath),
++            outputName);
++#endif
++}
++
++const StorePath * DerivationBuilderImpl::submittedPath(const SubmittedInPlace & submitted)
++{
++    return std::visit(
++        overloaded{
++            [](const SubmittedBuilt & b) -> const StorePath * { return &b.realisation.outPath; },
++            [](const SubmittedAlreadyValid & v) -> const StorePath * { return &v.path; },
++            [](const SubmittedForEnd &) -> const StorePath * { return nullptr; },
++        },
++        submitted);
++}
++
++void DerivationBuilderImpl::submitInPlace(const SingleDerivedPath & path, const OutputName & outputName)
+ {
++    auto * opaque = std::get_if<SingleDerivedPath::Opaque>(&path.raw());
++    if (!opaque)
++        throw Error(
++            "cannot submit '%s' as output '%s': only store paths can be submitted", path.to_string(store), outputName);
++
++    auto output = get(drv.outputs, outputName);
++    if (!output)
++        throw Error(
++            "cannot submit output '%s': derivation '%s' has no such output", outputName, store.printStorePath(drvPath));
++    /* Every output of an input-addressed derivation is. */
++    auto & finalPath = std::get<DerivationOutput::InputAddressed>(output->raw).path;
++    auto scratchPath = get(scratchOutputs, outputName);
++    auto initialOutput = get(initialOutputs, outputName);
++    assert(scratchPath && initialOutput);
++
++    /* The builder knows the output by the path in its environment,
++       which is the scratch path when hashes are rewritten. */
++    if (opaque->path != *scratchPath && opaque->path != finalPath)
++        throw Error(
++            "cannot submit '%s' as output '%s': that output's path is '%s'",
++            store.printStorePath(opaque->path),
++            outputName,
++            store.printStorePath(*scratchPath));
++
++    auto submitted(submittedInPlace.lock());
++
++    if (submitted->contains(outputName))
++        throw Error("cannot submit output '%s': it is already submitted", outputName);
++
++    if (buildMode != bmNormal) {
++        submitted->insert_or_assign(outputName, SubmittedForEnd{});
++        return;
++    }
++
++    auto actualPath = realPathInHost(store.printStorePath(*scratchPath));
++
++    /* Keep a path someone else already made valid, as the end of a
++       build does. */
++    if ((initialOutput->known && initialOutput->known->isValid()) || store.isValidPath(finalPath)) {
++        if (*scratchPath != finalPath)
++            outputRewrites.insert_or_assign(std::string{scratchPath->hashPart()}, std::string{finalPath.hashPart()});
++        submitted->insert_or_assign(outputName, SubmittedAlreadyValid{.path = finalPath});
++        logOutputPublished(store, miscMethods->getActivity().id, drvPath, outputName, finalPath);
++        return;
++    }
++
++    auto st = maybeLstat(actualPath);
++    if (!st)
++        throw Error(
++            "cannot submit output '%s': the builder hasn't written '%s'",
++            outputName,
++            store.printStorePath(*scratchPath));
++    checkOutputOwnership(outputName, actualPath, *st);
++
++    /* The builder still runs, so it can still write through descriptors
++       it holds into the output, or swap parts of it for symlinks to
++       files it couldn't read itself. Register a copy, taken through
++       descriptors that never follow symlinks into a directory it can't
++       reach, rather than the output itself. Where the builder wrote
++       straight into the store, the registered copy replaces its own;
++       elsewhere (in a sandbox, or at a scratch path) it keeps its own
++       to read. */
++    auto [tempDir, tempDirFd] = store.createTempDirInStore();
++    AutoDelete delTempDir(tempDir);
++    auto copy = tempDir / "x";
++    {
++        auto accessor = makeFSSourceAccessor(actualPath);
++        RestoreSink restoreSink{store.config->getLocalSettings().fsyncStorePaths};
++        restoreSink.dstPath = copy;
++        copyRecursive(*accessor, CanonPath::root, restoreSink, CanonPath::root);
++    }
++
++    auto built = registerOutputs(OutputCopy{.outputName = outputName, .path = copy}, *submitted);
++    auto realisation = get(built, outputName);
++    assert(realisation);
++    auto outPath = realisation->outPath;
++    submitted->insert_or_assign(outputName, SubmittedBuilt{.realisation = std::move(*realisation)});
++    logOutputPublished(store, miscMethods->getActivity().id, drvPath, outputName, outPath);
++}
++
++SingleDrvOutputs DerivationBuilderImpl::registerOutputs(
++    const std::variant<AllUnsubmittedOutputs, OutputCopy> & which,
++    const std::map<std::string, SubmittedInPlace> & submitted)
++{
++    auto * copied = std::get_if<OutputCopy>(&which);
++    /* Where the outputs to register are now. */
++    auto locate = [&](const StorePath & scratchPath) {
++        return copied ? copied->path : realPathInHost(store.printStorePath(scratchPath));
++    };
++
+     std::map<std::string, ValidPathInfo> infos;
+ 
+     /* Set of inodes seen during calls to canonicalisePathMetaData()
+@@ -1175,12 +1315,20 @@
+     std::map<std::string, std::variant<AlreadyRegistered, PerhapsNeedToRegister>> outputReferencesIfUnregistered;
+     std::map<std::string, PosixStat> outputStats;
+     for (auto & [outputName, _] : drv.outputs) {
++        if (copied && outputName != copied->outputName)
++            continue;
++
+         auto scratchOutput = get(scratchOutputs, outputName);
+         assert(scratchOutput);
+-        auto actualPath = realPathInHost(store.printStorePath(*scratchOutput));
++        auto actualPath = locate(*scratchOutput);
+ 
+         outputsToSort.insert(outputName);
+ 
++        if (auto s = get(submitted, outputName); s && submittedPath(*s)) {
++            outputReferencesIfUnregistered.insert_or_assign(outputName, AlreadyRegistered{.path = *submittedPath(*s)});
++            continue;
++        }
++
+         /* Updated wanted info to remove the outputs we definitely don't need to register */
+         auto initialOutput = get(initialOutputs, outputName);
+         assert(initialOutput);
+@@ -1204,19 +1352,9 @@
+                 PathFmt(actualPath));
+         PosixStat & st = *optSt;
+ 
+-#ifndef __CYGWIN__
+-        /* Check that the output is not group or world writable, as
+-           that means that someone else can have interfered with the
+-           build.  Also, the output should be owned by the build
+-           user. */
+-        if ((!S_ISLNK(st.st_mode) && (st.st_mode & (S_IWGRP | S_IWOTH)))
+-            || (buildUser && st.st_uid != buildUser->getUID()))
+-            throw BuildError(
+-                BuildResult::Failure::OutputRejected,
+-                "suspicious ownership or permission on %s for output '%s'; rejecting this build output",
+-                PathFmt(actualPath),
+-                outputName);
+-#endif
++        /* A copy is ours, and its original was checked. */
++        if (!copied)
++            checkOutputOwnership(outputName, actualPath, st);
+ 
+         /* Canonicalise first.  This ensures that the path we're
+            rewriting doesn't contain a hard link to /etc/shadow or
+@@ -1225,7 +1363,7 @@
+             actualPath,
+             {
+ #ifndef _WIN32
+-                .uidRange = buildUser ? std::optional(buildUser->getUIDRange()) : std::nullopt,
++                .uidRange = buildUser && !copied ? std::optional(buildUser->getUIDRange()) : std::nullopt,
+ #endif
+                 NIX_WHEN_SUPPORT_ACLS(localSettings.ignoredAcls)},
+             inodesSeen);
+@@ -1251,6 +1389,16 @@
+             if (auto * o = get(scratchOutputsInverse, r))
+                 referencedOutputs.insert(*o);
+ 
++        /* A submitted output must be complete on its own: everything it
++           refers to has to be valid by the time it is. */
++        if (copied)
++            for (auto & o : referencedOutputs)
++                if (o != outputName && !submitted.contains(o))
++                    throw Error(
++                        "cannot submit output '%s': it refers to output '%s', which isn't submitted yet",
++                        outputName,
++                        o);
++
+         outputReferencesIfUnregistered.insert_or_assign(
+             outputName,
+             PerhapsNeedToRegister{
+@@ -1301,7 +1449,7 @@
+         auto output = get(drv.outputs, outputName);
+         auto scratchPath = get(scratchOutputs, outputName);
+         assert(output && scratchPath);
+-        auto actualPath = realPathInHost(store.printStorePath(*scratchPath));
++        auto actualPath = locate(*scratchPath);
+ 
+         /* An optional file descriptor of a directory used for intermediate
+            operations. */
+@@ -1574,7 +1722,7 @@
+                     PathFmt(store.toRealPath(newInfo.path)));
+                 deletePath(actualPath);
+                 /* Trigger the hash-mismatch error. */
+-                checkCAFixedOutput(store, drvPath, *output, newInfo, miscMethods->getActivity());
++                checkCAOutput(store, drvPath, *output, newInfo, outputName, miscMethods->getActivity());
+                 unreachable();
+             }
+         }
+@@ -1693,7 +1841,19 @@
+ 
+     /* Apply output checks. This includes checking of the wanted vs got
+        hash of fixed-outputs. */
+-    checkOutputs(store, drvPath, drv.outputs, drvOptions.outputChecks, infos, miscMethods->getActivity());
++    std::map<std::string, StorePath> otherOutputPaths;
++    for (auto & [outputName, s] : submitted)
++        if (auto path = submittedPath(s))
++            otherOutputPaths.insert_or_assign(outputName, *path);
++    /* A check on an output submitted early may name one that comes
++       later. */
++    if (copied)
++        for (auto & [outputName, output] : drv.outputs)
++            if (auto * ia = std::get_if<DerivationOutput::InputAddressed>(&output.raw);
++                ia && !infos.contains(outputName))
++                otherOutputPaths.insert_or_assign(outputName, ia->path);
++    checkOutputs(
++        store, drvPath, drv, drvOptions.outputChecks, infos, otherOutputPaths, miscMethods->getActivity());
+ 
+     if (buildMode == bmCheck) {
+         return {};
+@@ -1736,6 +1896,67 @@
+         builtOutputs.emplace(outputName, thisRealisation);
+     }
+ 
++    if (!copied)
++        for (auto & [outputName, s] : submitted)
++            if (auto * built = std::get_if<SubmittedBuilt>(&s))
++                builtOutputs.emplace(outputName, built->realisation);
++
++    return builtOutputs;
++}
++
++SingleDrvOutputs DerivationBuilderImpl::checkSubmittedOutputs()
++{
++    // Submitted outputs from the recursive nix daemon
++    // It's fine to lock here since all other threads with the reference have been shut down.
++    auto submittedOutputs(this->submittedOutputs.lock());
++
++    SingleDrvOutputs builtOutputs;
++
++    std::map<std::string, ValidPathInfo> infos;
++
++    for (auto & [outputName, outputPath] : *submittedOutputs) {
++        infos.emplace(outputName, *store.queryPathInfo(outputPath));
++    }
++
++    // checkOutputs only performs checks that make sense for both submitting and non-submitting derivations,
++    // more verification steps needed afterward
++    checkOutputs(store, drvPath, drv, drvOptions.outputChecks, infos, {}, miscMethods->getActivity());
++
++    for (auto & [outputName, output] : drv.outputs) {
++        // For some reason cannot be moved to checkOutputs, needs debugging
++        if (!submittedOutputs->contains(outputName)) {
++            throw BuildError(
++                BuildResult::Failure::OutputRejected,
++                "builder for '%s' failed to submit output path for '%s'",
++                store.printStorePath(drvPath),
++                outputName);
++        }
++
++        // We should have already checked that the derivation is content-addressing in startBuild
++        // and that the outputs of a content-addressing derivation is content-addressed in checkOutputs.
++        // Add an assert here just in case, but it should never trigger.
++        assert(
++            std::get_if<DerivationOutput::CAFloating>(&output.raw)
++            || std::get_if<DerivationOutput::CAFixed>(&output.raw));
++
++        // No need to sign CA outputs, only the realisation matters
++        auto realisation = Realisation{
++            {
++                .outPath = *get(*submittedOutputs, outputName),
++            },
++            DrvOutput{
++                .drvPath = drvPath,
++                .outputName = outputName,
++            },
++        };
++
++        store.signRealisation(realisation);
++        store.registerDrvOutput(realisation);
++        builtOutputs.emplace(outputName, realisation);
++
++        // TODO: handle --check
++    }
++
+     return builtOutputs;
+ }
+ 
+diff --git a/src/libstore/worker-protocol.cc b/src/libstore/worker-protocol.cc
+--- a/src/libstore/worker-protocol.cc
++++ b/src/libstore/worker-protocol.cc
+@@ -26,9 +26,7 @@
+         },
+     .features =
+         {
+-            std::string{
+-                WorkerProto::featureRealisationWithPath,
+-            },
++            std::string{WorkerProto::featureRealisationWithPath},
+             std::string{WorkerProto::featureDeleteDeadSpecificReferrers},
+             std::string{WorkerProto::featureQueryActiveBuilds},
+             std::string{WorkerProto::featureProvenance},
+@@ -38,6 +36,7 @@
+             std::string{WorkerProto::featureOpenTelemetry},
+             std::string{WorkerProto::featureNamedActivities},
+             std::string{WorkerProto::featureStringlyResults},
++            std::string{WorkerProto::featurePipelinedOutputs},
+         },
+ };
+ 
+@@ -49,6 +48,21 @@
+         },
+ };
+ 
++const WorkerProto::Version WorkerProto::builderRpcV0 = {
++    .number =
++        {
++            .major = 1,
++            .minor = 38,
++        },
++    .features =
++        {
++            std::string{WorkerProto::featureRealisationWithPath},
++            std::string{WorkerProto::featureDisableSetOptions},
++            std::string{WorkerProto::featureAddToStoreScanning},
++            std::string{WorkerProto::featureSubmitOutput},
++        },
++};
++
+ std::partial_ordering WorkerProto::Version::operator<=>(const WorkerProto::Version & other) const
+ {
+     auto numCmp = number <=> other.number;
+@@ -236,6 +250,45 @@
+     }
+ }
+ 
++SingleDerivedPath
++WorkerProto::Serialise<SingleDerivedPath>::read(const StoreDirConfig & store, WorkerProto::ReadConn conn)
++{
++    auto tag = readNum<uint8_t>(conn.from);
++    switch (tag) {
++    case 0:
++        return SingleDerivedPath::Opaque{
++            .path = WorkerProto::Serialise<StorePath>::read(store, conn),
++        };
++    case 1: {
++        auto drvPath = make_ref<SingleDerivedPath>(WorkerProto::Serialise<SingleDerivedPath>::read(store, conn));
++        return SingleDerivedPath::Built{
++            .drvPath = std::move(drvPath),
++            .output = readString(conn.from),
++        };
++    }
++    default:
++        throw Error("Invalid tag %d for single derived path", tag);
++    }
++}
++
++void WorkerProto::Serialise<SingleDerivedPath>::write(
++    const StoreDirConfig & store, WorkerProto::WriteConn conn, const SingleDerivedPath & req)
++{
++    std::visit(
++        overloaded{
++            [&](const SingleDerivedPath::Opaque & o) {
++                conn.to << uint8_t{0};
++                WorkerProto::write(store, conn, o.path);
++            },
++            [&](const SingleDerivedPath::Built & b) {
++                conn.to << uint8_t{1};
++                WorkerProto::write(store, conn, *b.drvPath);
++                conn.to << b.output;
++            },
++        },
++        req.raw());
++}
++
+ KeyedBuildResult
+ WorkerProto::Serialise<KeyedBuildResult>::read(const StoreDirConfig & store, WorkerProto::ReadConn conn)
+ {
 diff --git a/src/libstore-tests/build-result.cc b/src/libstore-tests/build-result.cc
 --- a/src/libstore-tests/build-result.cc
 +++ b/src/libstore-tests/build-result.cc
@@ -169,6 +2159,73 @@ diff --git a/src/libstore-tests/data/build-result/success.json b/src/libstore-te
    "startTime": 30,
    "status": "Built",
    "stopTime": 50,
+diff --git a/src/libstore-tests/derivation/invariants.cc b/src/libstore-tests/derivation/invariants.cc
+--- a/src/libstore-tests/derivation/invariants.cc
++++ b/src/libstore-tests/derivation/invariants.cc
+@@ -196,6 +196,63 @@
+ }
+ #endif
+ 
++TEST_F(FillInOutputPathsTest, skipsEnvVarsWithBuilderRpc)
++{
++    Derivation drv;
++    drv.name = "rpc-outputs";
++    drv.platform = "x86_64-linux";
++    drv.builder = "/bin/sh";
++    drv.outputs = {
++        {"out",
++         DerivationOutput{DerivationOutput::CAFixed{
++             .ca =
++                 ContentAddress{
++                     .method = ContentAddressMethod::Raw::NixArchive,
++                     .hash = hashString(HashAlgorithm::SHA256, "foo"),
++                 },
++         }}},
++    };
++    drv.env = {
++        {"__doc", "builder-rpc-v0 derivations have no output env vars"},
++        {"requiredSystemFeatures", "builder-rpc-v0"},
++    };
++
++    auto drvBefore = drv;
++
++    /* With `builder-rpc-v0`, outputs are communicated to the builder
++       over RPC, so there is deliberately no `out` env var: fill-in must
++       not invent one, and validation must not demand one. */
++    drv.fillInOutputPaths(*store);
++    EXPECT_EQ(drv, drvBefore);
++
++    EXPECT_NO_THROW(drv.checkInvariants(*store));
++}
++
++TEST_F(FillInOutputPathsTest, keepsEnvVarsWithBuilderRpcForInputAddressed)
++{
++    Derivation drv;
++    drv.name = "rpc-input-addressed";
++    drv.platform = "x86_64-linux";
++    drv.builder = "/bin/sh";
++    drv.outputs = {
++        {"out", DerivationOutput{DerivationOutput::Deferred{}}},
++    };
++    drv.env = {
++        {"__doc", "input-addressed builder-rpc-v0 derivations keep their output env vars"},
++        {"requiredSystemFeatures", "builder-rpc-v0"},
++        {"out", ""},
++    };
++
++    /* An input-addressed `builder-rpc-v0` derivation submits its outputs
++       in place, from the paths in its environment, so fill-in and
++       validation treat it as any input-addressed derivation. */
++    drv.fillInOutputPaths(*store);
++    auto * out = get(drv.env, "out");
++    ASSERT_TRUE(out);
++    EXPECT_NE(*out, "");
++    EXPECT_NO_THROW(drv.checkInvariants(*store));
++}
++
+ TEST_F(FillInOutputPathsTest, preservesDeferredWithInputDrvs)
+ {
+     using nlohmann::json;
 diff --git a/src/libutil/linux/cgroup.cc b/src/libutil/linux/cgroup.cc
 --- a/src/libutil/linux/cgroup.cc
 +++ b/src/libutil/linux/cgroup.cc
@@ -251,6 +2308,867 @@ diff --git a/src/libutil/linux/include/nix/util/cgroup.hh b/src/libutil/linux/in
  };
  
  /**
+diff --git a/src/nix/add-to-store.cc b/src/nix/add-to-store.cc
+--- a/src/nix/add-to-store.cc
++++ b/src/nix/add-to-store.cc
+@@ -2,6 +2,9 @@
+ #include "nix/main/common-args.hh"
+ #include "nix/store/store-api.hh"
+ #include "nix/util/source-accessor.hh"
++#include "nix/store/store-cast.hh"
++#include "nix/store/submit-store.hh"
++#include "nix/util/file-system.hh"
+ #include "nix/cmd/misc-store-flags.hh"
+ 
+ namespace nix {
+@@ -12,6 +15,7 @@
+     std::optional<std::string> namePart;
+     ContentAddressMethod caMethod = ContentAddressMethod::Raw::NixArchive;
+     HashAlgorithm hashAlgo = HashAlgorithm::SHA256;
++    bool scan = false;
+ 
+     CmdAddToStore()
+     {
+@@ -29,18 +33,49 @@
+         addFlag(flag::contentAddressMethod(&caMethod));
+ 
+         addFlag(flag::hashAlgo(&hashAlgo));
++
++        addFlag({
++            .longName = "scan",
++            .description = "Scan for references. Only works within a `recursive-nix` derivation builder.",
++            .handler = {&scan, true},
++        });
+     }
+ 
+     void run(ref<Store> store) override
+     {
++        // Although this would be convenient, if we are scanning then we are connecting to a daemon.
++        // A dry-run scan would require either daemon-support for scanning a path for references
++        // or listing referenceable paths, both of which come with downsides.
++        if (dryRun && scan)
++            throw UsageError("Cannot dry-run while scanning");
++
+         if (!namePart)
+             namePart = path.filename().string();
+ 
+         auto sourcePath = makeFSSourceAccessor(absPath(path));
+ 
+-        auto storePath = dryRun ? store->computeStorePath(*namePart, sourcePath, caMethod, hashAlgo, {}).first
+-                                : store->addToStoreSlow(*namePart, sourcePath, caMethod, hashAlgo, {}).path;
++        auto storePath = ([&]() {
++            if (scan) {
++                auto & submitStore = require<SubmitStore>(*store);
++
++                auto serialisationMethod = caMethod.getFileSerialisationMethod();
+ 
++                std::optional<StorePath> storePath;
++                auto sink = sourceToSink([&](Source & source) {
++                    auto info =
++                        submitStore.addToStoreScanning(source, *namePart, serialisationMethod, caMethod, hashAlgo);
++                    storePath = info->path;
++                });
++                dumpPath(sourcePath, *sink, serialisationMethod, defaultPathFilter);
++                sink->finish();
++
++                return storePath.value();
++            } else if (dryRun) {
++                return store->computeStorePath(*namePart, sourcePath, caMethod, hashAlgo, {}).first;
++            } else {
++                return store->addToStoreSlow(*namePart, sourcePath, caMethod, hashAlgo, {}).path;
++            }
++        })();
+         logger->cout("%s", store->printStorePath(storePath));
+     }
+ };
+diff --git a/src/nix/meson.build b/src/nix/meson.build
+--- a/src/nix/meson.build
++++ b/src/nix/meson.build
+@@ -151,6 +151,7 @@
+   'store-gc.cc',
+   'store-info.cc',
+   'store-repair.cc',
++  'store-submit-output.cc',
+   'store.cc',
+   'upgrade-nix.cc',
+   'verify.cc',
+diff --git a/src/nix/store-submit-output.cc b/src/nix/store-submit-output.cc
+new file mode 100644
+--- /dev/null
++++ b/src/nix/store-submit-output.cc
+@@ -0,0 +1,46 @@
++#include "nix/cmd/command.hh"
++#include "nix/store/store-api.hh"
++#include "nix/store/store-cast.hh"
++#include "nix/store/submit-store.hh"
++
++namespace nix {
++
++struct CmdSubmitOutput : StoreCommand
++{
++    std::string path;
++    OutputName output;
++
++    CmdSubmitOutput()
++    {
++        expectArg("path", &path);
++        expectArg("output", &output);
++    }
++
++    std::string description() override
++    {
++        return "submit a store object as one of the outputs of the derivation currently being built";
++    }
++
++    std::string doc() override
++    {
++        return
++#include "store-submit-output.md"
++            ;
++    }
++
++    std::optional<ExperimentalFeature> experimentalFeature() override
++    {
++        return Xp::DynamicDerivations;
++    }
++
++    void run(ref<Store> store) override
++    {
++        auto & submitStore = require<SubmitStore>(*store);
++        auto path = SingleDerivedPath::parse(*store, this->path);
++        submitStore.submitOutput(path, output);
++    }
++};
++
++static auto rCmdSubmitOutput = registerCommand2<CmdSubmitOutput>({"store", "submit-output"});
++
++} // namespace nix
+diff --git a/src/nix/store-submit-output.md b/src/nix/store-submit-output.md
+new file mode 100644
+--- /dev/null
++++ b/src/nix/store-submit-output.md
+@@ -0,0 +1,20 @@
++R""(
++
++# Examples
++
++* To submit a given [store object] as the output named `out`:
++
++  ```console
++  # nix store submit-output /nix/store/h6zs50y2662apmnbcnhnbxll76lv02yy-hello-2.12.3 out
++  ```
++
++# Description
++
++`nix store submit-output` registers a [store object] as an output of the currently-running derivation.
++
++It only functions when running inside a content-addressing derivation with the `builder-rpc-v0`
++system feature, which provides a limited daemon socket to the builder.
++Execution in any other environment will fail.
++
++[store object]: @docroot@/store/store-object.md
++)""
+diff --git a/src/nix/unix/daemon.cc b/src/nix/unix/daemon.cc
+--- a/src/nix/unix/daemon.cc
++++ b/src/nix/unix/daemon.cc
+@@ -512,7 +512,7 @@
+         FdSource(STDIN_FILENO),
+         FdSink(STDOUT_FILENO),
+         trustClient,
+-        daemon::NotRecursive,
++        daemon::RecursiveFlag::NotRecursive,
+         setupConnectionTelemetry);
+ }
+ 
+diff --git a/tests/functional/add-scanning.nix b/tests/functional/add-scanning.nix
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/add-scanning.nix
+@@ -0,0 +1,38 @@
++with import ./config.nix;
++
++let
++  dependency = mkDerivation {
++    name = "dependency";
++    buildCommand = ''
++      mkdir $out
++      echo "this is a dependency" > $out/foo
++    '';
++  };
++in
++mkDerivation {
++  name = "add-scanning";
++
++  requiredSystemFeatures = [ "recursive-nix" ];
++
++  buildCommand = ''
++    set -euo pipefail
++
++    PATH=${builtins.getEnv "EXTRA_PATH"}:$PATH
++    export NIX_CONFIG='extra-experimental-features = nix-command'
++
++    mkdir mao
++    echo "miao" > mao/foo
++    echo "${dependency}" > mao/reference
++    mao="$(nix store add --scan ./mao)"
++
++    mkdir felis
++    echo "miau" > felis/foo
++    echo "$mao" > felis/reference
++    felis="$(nix store add --scan -n reference ./felis)"
++
++    nix-store -qR "$felis" | grep "$mao"
++    nix-store -qR "$felis" | grep "${dependency}"
++
++    nix-store -qR "$felis" > "$out"
++  '';
++}
+diff --git a/tests/functional/add-scanning.sh b/tests/functional/add-scanning.sh
+new file mode 100755
+--- /dev/null
++++ b/tests/functional/add-scanning.sh
+@@ -0,0 +1,16 @@
++#!/usr/bin/env bash
++
++source common.sh
++
++TODO_NixOS
++
++requireDaemonNewerThan "2.36.0pre20260716"
++
++enableFeatures 'recursive-nix dynamic-derivations'
++restartDaemon
++
++# grep is overridden with a function in this shell, is not in a new subshell
++EXTRA_PATH=$(dirname "$(type -p nix)"):$(dirname "$(sh -c 'type -p grep')")
++export EXTRA_PATH
++
++nix build -L --file ./add-scanning.nix --no-link
+diff --git a/tests/functional/dyn-drv/dep-built-drv-submitted.sh b/tests/functional/dyn-drv/dep-built-drv-submitted.sh
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/dyn-drv/dep-built-drv-submitted.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++
++source common.sh
++
++# builder-rpc-v0
++requireDaemonNewerThan "2.35pre20260507"
++
++TODO_NixOS # can't enable a sandbox feature easily
++
++enableFeatures 'ca-derivations'
++restartDaemon
++
++NIX_BIN_DIR="$(dirname "$(type -p nix)")"
++export NIX_BIN_DIR
++
++nix build -L --file ./non-trivial-submitted.nix unstructured --no-link
++nix build -L --file ./non-trivial-submitted.nix structured --no-link
+diff --git a/tests/functional/dyn-drv/meson.build b/tests/functional/dyn-drv/meson.build
+--- a/tests/functional/dyn-drv/meson.build
++++ b/tests/functional/dyn-drv/meson.build
+@@ -10,6 +10,11 @@
+     'dep-built-drv.sh',
+     'old-daemon-error-hack.sh',
+     'dep-built-drv-2.sh',
++    'dep-built-drv-submitted.sh',
++    'submit-failure.sh',
++    'submit-reference.sh',
++    'submit-in-place.sh',
++    'submit-in-place-sandbox.sh',
+   ],
+   'workdir' : meson.current_source_dir(),
+ }
+diff --git a/tests/functional/dyn-drv/non-trivial-submitted.nix b/tests/functional/dyn-drv/non-trivial-submitted.nix
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/dyn-drv/non-trivial-submitted.nix
+@@ -0,0 +1,93 @@
++with import ./config.nix;
++
++let
++  baseAttrs = {
++    name = "build-e.drv";
++
++    requiredSystemFeatures = [ "builder-rpc-v0" ];
++
++    buildCommand = ''
++      set -e
++      set -u
++
++      if [[ ! -z "''${out+set}" ]]; then
++        echo "out variable set in builder-rpc-v0 derivation"
++        exit 1
++      fi
++
++      PATH=${builtins.getEnv "NIX_BIN_DIR"}:$PATH
++
++      export NIX_CONFIG='extra-experimental-features = nix-command ca-derivations dynamic-derivations'
++
++      declare -A deps=(
++        [a]=""
++        [b]="a"
++        [c]="a"
++        [d]="b c"
++        [e]="b c d"
++      )
++
++      # Cannot just literally include this, or Nix will think it is the
++      # *outer* derivation that's trying to refer to itself, and
++      # substitute the string too soon.
++      placeholder=$(nix eval --raw --expr 'builtins.placeholder "out"')
++
++      declare -A drvs=()
++      for word in a b c d e; do
++        inputDrvs=""
++        for dep in ''${deps[$word]}; do
++          if [[ "$inputDrvs" != "" ]]; then
++            inputDrvs+=","
++          fi
++          read -r -d "" line <<EOF || true
++          "''${drvs[$dep]}": {
++            "outputs": ["out"],
++            "dynamicOutputs": {}
++          }
++      EOF
++          inputDrvs+="$line"
++        done
++        read -r -d "" json <<EOF || true
++        {
++          "args": ["-c", "set -xeu; echo \"word env vav $word is \$$word\" >> \"\$out\""],
++          "builder": "${shell}",
++          "env": {
++            "out": "$placeholder",
++            "$word": "hello, from $word!",
++            "PATH": ${builtins.toJSON path}
++          },
++          "inputs": {
++            "drvs": {
++              $inputDrvs
++            },
++            "srcs": []
++          },
++          "name": "build-$word",
++          "outputs": {
++            "out": {
++              "method": "nar",
++              "hashAlgo": "sha256"
++            }
++          },
++          "system": "${system}",
++          "version": 4
++        }
++      EOF
++        drvPath=$(echo "$json" | nix derivation add)
++        storeDir=$(dirname "$drvPath")
++        drvs[$word]="$(basename "$drvPath")"
++      done
++      nix store submit-output "''${storeDir}/''${drvs[e]}" out
++    '';
++
++    __contentAddressed = true;
++    outputHashMode = "text";
++    outputHashAlgo = "sha256";
++  };
++
++  buildDynamic = attrs: builtins.outputOf (mkDerivation attrs).outPath "out";
++in
++{
++  unstructured = buildDynamic baseAttrs;
++  structured = buildDynamic (baseAttrs // { __structuredAttrs = true; });
++}
+diff --git a/tests/functional/dyn-drv/submit-failure.nix b/tests/functional/dyn-drv/submit-failure.nix
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-failure.nix
+@@ -0,0 +1,45 @@
++with import ./config.nix;
++
++let
++  buildSubmitting =
++    name: command:
++    mkDerivation {
++      inherit name;
++
++      requiredSystemFeatures = [ "builder-rpc-v0" ];
++
++      buildCommand = ''
++        set -e
++        set -u
++
++        PATH=${builtins.getEnv "NIX_BIN_DIR"}:$PATH
++        export NIX_CONFIG='extra-experimental-features = nix-command ca-derivations dynamic-derivations'
++
++        ${command}
++      '';
++
++      __contentAddressed = true;
++      outputHashMode = "nar";
++      outputHashAlgo = "sha256";
++
++    };
++in
++{
++  duplicate = buildSubmitting "duplicate" ''
++    mkdir a
++    echo "miao" > a/gatto
++    a="$(nix store add -n duplicate ./a)"
++    nix store submit-output "$a" out
++
++    mkdir b
++    echo "miau" > b/katze
++    b="$(nix store add -n duplicate ./b)"
++    nix store submit-output "$b" out
++  '';
++  noSubmit = buildSubmitting "no-submit" ''
++    mkdir a
++    echo "nyaa" > a/neko
++    a="$(nix store add -n no-submit ./a)"
++    # Don't run the required `nix store submit-output`
++  '';
++}
+diff --git a/tests/functional/dyn-drv/submit-failure.sh b/tests/functional/dyn-drv/submit-failure.sh
+new file mode 100755
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-failure.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++
++source common.sh
++
++# builder-rpc-v0
++requireDaemonNewerThan "2.35pre20260507"
++
++TODO_NixOS
++
++enableFeatures 'dynamic-derivations ca-derivations'
++restartDaemon
++
++NIX_BIN_DIR="$(dirname "$(type -p nix)")"
++export NIX_BIN_DIR
++
++expectStderr 1 nix build -L --file ./submit-failure.nix noSubmit --no-link | grepQuiet "failed to submit output"
++expectStderr 1 nix build -L --file ./submit-failure.nix duplicate --no-link | grepQuiet "submit duplicate output"
+diff --git a/tests/functional/dyn-drv/submit-in-place-sandbox.sh b/tests/functional/dyn-drv/submit-in-place-sandbox.sh
+new file mode 100755
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-in-place-sandbox.sh
+@@ -0,0 +1,61 @@
++#!/usr/bin/env bash
++
++# submit-in-place.sh in a sandbox, where the builder writes its outputs
++# inside the chroot and the daemon takes them out while it runs.
++
++source ../common.sh
++
++needLocalStore "the sandbox only runs on the builder side, so it makes no sense to test it with the daemon"
++
++TODO_NixOS
++
++requireSandboxSupport
++requiresUnprivilegedUserNamespaces
++
++# The builder's shell and nix come from /nix/store, which is
++# bind-mounted into the sandbox, as in linux-sandbox.sh.
++if [[ ! $SHELL =~ /nix/store ]]; then skipTest "Shell is not from Nix store"; fi
++NIX_BIN_DIR="$(dirname "$(type -p nix)")"
++if [[ ! $NIX_BIN_DIR =~ /nix/store ]]; then skipTest "nix is not from Nix store"; fi
++export NIX_BIN_DIR
++
++enableFeatures 'dynamic-derivations'
++
++export NIX_STORE_DIR=/my/store
++export NIX_REMOTE=$TEST_ROOT/store0
++export SUBMIT_SYNC=$TEST_ROOT/submit-sync
++rm -rf "$SUBMIT_SYNC"
++mkdir -p "$SUBMIT_SYNC"
++
++file=./submit-in-place.nix
++sandboxArgs=(--option sandbox true --sandbox-paths "/nix/store $SUBMIT_SYNC")
++
++outPathOf() {
++    nix eval --raw --file "$file" "$1.$2.outPath"
++}
++
++meta=$(outPathOf waits early)
++out=$(outPathOf waits out)
++nix build "${sandboxArgs[@]}" --file "$file" waits --no-link -L &
++pid=$!
++for ((i = 0; i < 600; i++)); do
++    nix path-info "$meta" &> /dev/null && break
++    kill -0 "$pid" || fail "the build ended before meta was valid"
++    sleep 0.1
++done
++kill -0 "$pid" || fail "the build ended before the test released it"
++(! nix path-info "$out" &> /dev/null) || fail "out is valid before the build ends"
++[[ $(nix store cat "$meta/file") == early ]]
++[[ $(nix store cat "$meta/self") == "$meta" ]]
++touch "$SUBMIT_SYNC/go"
++wait "$pid"
++[[ $(nix store cat "$out/early") == "$meta" ]]
++
++nix build "${sandboxArgs[@]}" --file "$file" checked --no-link -L
++nix build "${sandboxArgs[@]}" --file "$file" checked --no-link -L --rebuild
++
++expectStderr 1 nix build "${sandboxArgs[@]}" --file "$file" forwardReference --no-link -L | grepQuiet "it refers to output 'out', which isn't submitted yet"
++
++meta=$(outPathOf failsAfterSubmit early)
++expect 1 nix build "${sandboxArgs[@]}" --file "$file" failsAfterSubmit --no-link -L
++[[ $(nix store cat "$meta/file") == early ]]
+diff --git a/tests/functional/dyn-drv/submit-in-place.nix b/tests/functional/dyn-drv/submit-in-place.nix
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-in-place.nix
+@@ -0,0 +1,124 @@
++with import ./config.nix;
++
++let
++  # Where the test and the builders meet, outside the store.
++  syncDir = builtins.getEnv "SUBMIT_SYNC";
++
++  # An input-addressed derivation that submits outputs where it wrote
++  # them, from the paths in its environment.
++  submitting =
++    name: args: command:
++    mkDerivation (
++      {
++        inherit name syncDir;
++        outputs = [
++          "early"
++          "out"
++        ];
++        requiredSystemFeatures = [ "builder-rpc-v0" ];
++        buildCommand = ''
++          set -eu
++          PATH=${builtins.getEnv "NIX_BIN_DIR"}:$PATH
++          export NIX_CONFIG='extra-experimental-features = nix-command dynamic-derivations'
++
++          ${command}
++        '';
++      }
++      // args
++    );
++
++  checkedNamed =
++    name:
++    submitting name
++      {
++        allowedReferences = [
++          "early"
++          "out"
++        ];
++      }
++      ''
++        mkdir $early
++        echo $early > $early/self
++        nix store submit-output "$early" early
++        [ "$(cat $early/self)" = "$early" ]
++        mkdir $out
++        echo $early > $out/early
++      '';
++
++  waitFor = file: ''
++    for ((i = 0; i < 600; i++)); do
++      [ -e "${file}" ] && break
++      sleep 0.1
++    done
++    [ -e "${file}" ]
++  '';
++in
++{
++  # `early` is valid while the build waits for the test to see it.
++  waits = submitting "waits" { } ''
++    mkdir $early
++    echo early > $early/file
++    echo $early > $early/self
++    nix store submit-output "$early" early
++    ${waitFor "$syncDir/go"}
++    mkdir $out
++    echo $early > $out/early
++  '';
++
++  # A check naming a later output, on an output submitted early. The
++  # builder can still read what it submitted.
++  checked = checkedNamed "checked";
++  viaDaemon = checkedNamed "via-daemon";
++  viaProxy = checkedNamed "via-proxy";
++
++  undeclared = submitting "undeclared" { } ''
++    mkdir $early $out
++    nix store submit-output "$early" bogus
++  '';
++
++  wrongPath = submitting "wrong-path" { } ''
++    mkdir $early $out
++    nix store submit-output "$out" early
++  '';
++
++  twice = submitting "twice" { } ''
++    mkdir $early $out
++    nix store submit-output "$early" early
++    nix store submit-output "$early" early
++  '';
++
++  unwritten = submitting "unwritten" { } ''
++    nix store submit-output "$early" early
++  '';
++
++  forwardReference = submitting "forward-reference" { } ''
++    mkdir $early $out
++    echo $out > $early/out
++    nix store submit-output "$early" early
++  '';
++
++  failsAfterSubmit = submitting "fails-after-submit" { } ''
++    mkdir $early
++    echo early > $early/file
++    nix store submit-output "$early" early
++    exit 1
++  '';
++
++  # Fails after submitting `early` the first time, then submits a
++  # different `early` and succeeds; the first one is kept.
++  retried = submitting "retried" { } ''
++    mkdir $early
++    if [ -e "$syncDir/retried-once" ]; then
++      echo second > $early/file
++    else
++      echo first > $early/file
++    fi
++    nix store submit-output "$early" early
++    if [ ! -e "$syncDir/retried-once" ]; then
++      touch "$syncDir/retried-once"
++      exit 1
++    fi
++    mkdir $out
++    echo $early > $out/early
++  '';
++}
+diff --git a/tests/functional/dyn-drv/submit-in-place.sh b/tests/functional/dyn-drv/submit-in-place.sh
+new file mode 100755
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-in-place.sh
+@@ -0,0 +1,115 @@
++#!/usr/bin/env bash
++
++# Input-addressed builder-rpc-v0 derivations submit outputs in place:
++# each is valid as soon as the builder submits it, while the build
++# still runs.
++
++source ../common.sh
++
++TODO_NixOS
++
++# Input-addressed outputs need no ca-derivations.
++enableFeatures 'dynamic-derivations'
++restartDaemon
++
++NIX_BIN_DIR="$(dirname "$(type -p nix)")"
++export NIX_BIN_DIR
++export SUBMIT_SYNC=$TEST_ROOT/submit-sync
++rm -rf "$SUBMIT_SYNC"
++mkdir -p "$SUBMIT_SYNC"
++
++file=./submit-in-place.nix
++
++outPathOf() {
++    nix eval --raw --file "$file" "$1.$2.outPath"
++}
++
++# How many `nix.build.output-published` results for output $2 of
++# derivation $3 the log $1 has, with the output's path $4.
++countPublished() {
++    jq -s --arg output "$2" --arg drvPath "$3" --arg outPath "$4" '[.[]
++        | select(.action == "result" and .type == 10114)
++        | .payload."nix.build.output-published"
++        | select(. != null and .output == $output and .drvPath == $drvPath and .outPath == $outPath)]
++        | length' < "$1"
++}
++
++# The position in log $1 of the first result for derivation $2 that
++# is jq filter $3 on its payload.
++firstResult() {
++    jq -s --arg drvPath "$2" "to_entries
++        | map(select(.value.action == \"result\" and .value.type == 10114 and (.value.payload | $3)))
++        | first.key" < "$1"
++}
++
++# `meta` is valid while the build still runs, and the client hears so.
++drv=$(nix eval --raw --file "$file" waits.drvPath)
++meta=$(outPathOf waits early)
++out=$(outPathOf waits out)
++nix build --file "$file" waits --no-link -L --json-log-path "$TEST_ROOT/waits.json" &
++pid=$!
++for ((i = 0; i < 600; i++)); do
++    nix path-info "$meta" &> /dev/null && break
++    kill -0 "$pid" || fail "the build ended before meta was valid"
++    sleep 0.1
++done
++nix path-info "$meta"
++kill -0 "$pid" || fail "the build ended before the test released it"
++(! nix path-info "$out" &> /dev/null) || fail "out is valid before the build ends"
++[[ $(cat "$meta/file") == early ]]
++[[ $(cat "$meta/self") == "$meta" ]]
++nix-store -q --references "$meta" | grepQuiet "$meta"
++[[ $(nix-store -q --deriver "$meta") == "$drv" ]]
++(( $(countPublished "$TEST_ROOT/waits.json" early "$drv" "$meta") == 1 ))
++touch "$SUBMIT_SYNC/go"
++wait "$pid"
++[[ $(cat "$out/early") == "$meta" ]]
++nix-store -q --references "$out" | grepQuiet "$meta"
++# Only submitted outputs are published, and before the build's result.
++(( $(countPublished "$TEST_ROOT/waits.json" out "$drv" "$out") == 0 ))
++(( $(firstResult "$TEST_ROOT/waits.json" "$drv" '."nix.build.output-published".drvPath == $drvPath') \
++    < $(firstResult "$TEST_ROOT/waits.json" "$drv" '."nix.build.result".status == "Built"') ))
++
++# Output checks on a submitted output can name an output that comes
++# later. A check build compares every output at the end.
++nix build --file "$file" checked --no-link -L
++nix build --file "$file" checked --no-link -L --rebuild
++
++# Refusals.
++expectStderr 1 nix build --file "$file" undeclared --no-link -L | grepQuiet "cannot submit output 'bogus': derivation '.*' has no such output"
++expectStderr 1 nix build --file "$file" wrongPath --no-link -L | grepQuiet "cannot submit '.*-wrong-path' as output 'early': that output's path is '.*-wrong-path-early'"
++expectStderr 1 nix build --file "$file" twice --no-link -L | grepQuiet "cannot submit output 'early': it is already submitted"
++expectStderr 1 nix build --file "$file" unwritten --no-link -L | grepQuiet "cannot submit output 'early': the builder hasn't written '.*-unwritten-early'"
++expectStderr 1 nix build --file "$file" forwardReference --no-link -L | grepQuiet "cannot submit output 'early': it refers to output 'out', which isn't submitted yet"
++(! nix path-info "$(outPathOf forwardReference early)" &> /dev/null)
++
++# A submitted output stays valid when the build fails later.
++meta=$(outPathOf failsAfterSubmit early)
++expect 1 nix build --file "$file" failsAfterSubmit --no-link -L
++[[ $(cat "$meta/file") == early ]]
++(! nix path-info "$(outPathOf failsAfterSubmit out)" &> /dev/null)
++
++# Retrying it submits an output that is already valid, which keeps the
++# path there.
++meta=$(outPathOf retried early)
++out=$(outPathOf retried out)
++expect 1 nix build --file "$file" retried --no-link -L
++[[ $(cat "$meta/file") == first ]]
++nix build --file "$file" retried --no-link -L
++[[ $(cat "$meta/file") == first ]]
++[[ $(cat "$out/early") == "$meta" ]]
++
++# Through the daemon, and through a `nix-daemon --stdio` in front of it
++# (as ssh-ng runs on a remote host), which forward the result to
++# clients that negotiated `pipelined-outputs`.
++startDaemon
++for via in viaDaemon viaProxy; do
++    storeArgs=()
++    if [[ $via == viaProxy ]]; then
++        storeArgs=(--store "ssh-ng://localhost?remote-store=daemon")
++    fi
++    drv=$(nix eval --raw --file "$file" "$via.drvPath")
++    meta=$(outPathOf "$via" early)
++    nix build "${storeArgs[@]}" --file "$file" "$via" --no-link -L --json-log-path "$TEST_ROOT/$via.json"
++    (( $(countPublished "$TEST_ROOT/$via.json" early "$drv" "$meta") == 1 ))
++done
+diff --git a/tests/functional/dyn-drv/submit-reference.nix b/tests/functional/dyn-drv/submit-reference.nix
+new file mode 100644
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-reference.nix
+@@ -0,0 +1,45 @@
++with import ./config.nix;
++
++let
++  buildSubmitting =
++    name: command:
++    mkDerivation {
++      inherit name;
++
++      requiredSystemFeatures = [ "builder-rpc-v0" ];
++
++      buildCommand = ''
++        set -e
++        set -u
++
++        PATH=${builtins.getEnv "NIX_BIN_DIR"}:$PATH
++        export NIX_CONFIG='extra-experimental-features = nix-command ca-derivations dynamic-derivations'
++
++        ${command}
++      '';
++
++      __contentAddressed = true;
++      outputHashMode = "nar";
++      outputHashAlgo = "sha256";
++    };
++
++  dependency = buildSubmitting "dependency" ''
++    mkdir dependency
++    echo "this is a dependency" > dependency/foo
++    out="$(nix store add --scan ./dependency)"
++    nix store submit-output "$out" out
++  '';
++in
++buildSubmitting "reference" ''
++  mkdir mao
++  echo "miao" > mao/foo
++  echo "${dependency}" > mao/reference
++  mao="$(nix store add --scan ./mao)"
++
++  mkdir felis
++  echo "miau" > felis/foo
++  echo "$mao" > felis/reference
++  felis="$(nix store add --scan -n reference ./felis)"
++
++  nix store submit-output "$felis" out
++''
+diff --git a/tests/functional/dyn-drv/submit-reference.sh b/tests/functional/dyn-drv/submit-reference.sh
+new file mode 100755
+--- /dev/null
++++ b/tests/functional/dyn-drv/submit-reference.sh
+@@ -0,0 +1,37 @@
++#!/usr/bin/env bash
++
++source common.sh
++
++listReferences() {
++    nix path-info "$1" --json --json-format 2 | \
++        jq -r '.info[].references | sort | .[]'
++}
++
++# builder-rpc-v0
++requireDaemonNewerThan "2.35pre20260507"
++
++TODO_NixOS
++
++enableFeatures 'dynamic-derivations ca-derivations'
++restartDaemon
++
++NIX_BIN_DIR="$(dirname "$(type -p nix)")"
++export NIX_BIN_DIR
++
++outPath="$(nix build -L --file ./submit-reference.nix --no-link --print-out-paths)"
++
++mapfile -t rootRefs < <(listReferences "${outPath}")
++if [[ ${#rootRefs[@]} -ne 1 ]]; then
++    echo "Incorrect references for root output" >&2
++    exit 1
++fi
++
++echo "${rootRefs[0]}" | grep -- "-mao$"
++
++mapfile -t secondRefs < <(listReferences "$NIX_STORE_DIR/${rootRefs[0]}")
++if [[ ${#secondRefs[@]} -ne 1 ]]; then
++    echo "Incorrect references for other output" >&2
++    exit 1
++fi
++
++echo "${secondRefs[0]}" | grep -- "-dependency$"
+diff --git a/tests/functional/meson.build b/tests/functional/meson.build
+--- a/tests/functional/meson.build
++++ b/tests/functional/meson.build
+@@ -53,6 +53,7 @@
+     'tests' : [
+       'absolute-path-literals.sh',
+       'add.sh',
++      'add-scanning.sh',
+       'bash-profile.sh',
+       'binary-cache-build-remote.sh',
+       'binary-cache-compression.sh',
 diff --git a/tests/nixos/cgroups/default.nix b/tests/nixos/cgroups/default.nix
 --- a/tests/nixos/cgroups/default.nix
 +++ b/tests/nixos/cgroups/default.nix

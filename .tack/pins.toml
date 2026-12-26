@@ -45,16 +45,41 @@ url = "github:DeterminateSystems/nix-src"
 group = "tooling"
 tag = "v{version}"
 exclude_follow = ["nixpkgs"]
-# A build's cgroup memory.peak and io.stat go into its BuildResult, and so into
-# the nix.build.result the daemon logs, which is how triskaidekaphile learns
-# each remote build's memory and disk (it already reads cpu from there). Nix
-# reads only cpu.stat before it removes the cgroup. Wire formats unchanged.
-# Upstream: not filed yet; the PR (and the related trampoline-goal issue) is
-# drafted in .tack/patches/nix-src/UPSTREAM.md, target
-# https://github.com/DeterminateSystems/nix-src/pulls
-# Remove when the nix-src release pinned here has memoryPeak and blockIo in
-# BuildResult (tack update then fails to apply the patch, which says so).
-patches = ["patches/nix-src/build-result-memory-io.patch"]
+patches = [
+  # A build's cgroup memory.peak and io.stat go into its BuildResult, and so into
+  # the nix.build.result the daemon logs, which is how triskaidekaphile learns
+  # each remote build's memory and disk (it already reads cpu from there). Nix
+  # reads only cpu.stat before it removes the cgroup. Wire formats unchanged.
+  # Upstream: not filed yet; the PR (and the related trampoline-goal issue) is
+  # drafted in .tack/patches/nix-src/UPSTREAM.md, target
+  # https://github.com/DeterminateSystems/nix-src/pulls
+  # Remove when the nix-src release pinned here has memoryPeak and blockIo in
+  # BuildResult (tack update then fails to apply the patch, which says so).
+  "patches/nix-src/build-result-memory-io.patch",
+  # builder-rpc-v0 (NixOS/nix#15793) and `nix store add --scan` (#16163),
+  # with 90bf3a0e7, backported from upstream master: a derivation that
+  # requires the builder-rpc-v0 system feature gets a restricted daemon
+  # socket and can submit outputs while it builds (`nix store
+  # submit-output`). Adapted to Determinate (startOp, provenance,
+  # DerivationType), see .tack/patches/nix-src/UPSTREAM.md.
+  # Upstream: merged in NixOS/nix 2.36 (8ddb4727, d2c75b6a).
+  # Remove when nix-src's base reaches Nix 2.36 (tack update then fails to
+  # apply the patch, which says so).
+  "patches/nix-src/builder-rpc-v0-backport.patch",
+  # Pipelined derivations: an input-addressed builder-rpc-v0 derivation
+  # submits outputs in place (`nix store submit-output "$meta" meta`), each
+  # valid while the build still runs, and the daemon tells clients that
+  # negotiate the `pipelined-outputs` protocol feature with a
+  # nix.build.output-published result (forwarded by nix-daemon --stdio too),
+  # so triskaidekaphile starts what needs only that output
+  # (triskaidekaphile docs/research/pipelined-derivations.md). Needs the
+  # backport above.
+  # Upstream: not filed; the PR is drafted in
+  # .tack/patches/nix-src/UPSTREAM.md, target https://github.com/NixOS/nix/pulls
+  # Remove when the nix-src release pinned here submits input-addressed
+  # outputs in place and announces them to clients.
+  "patches/nix-src/pipelined-outputs.patch",
+]
 
 # Felix: Alex's soft fork of Lix, nix.package on venus (armv7l), which nix-src
 # doesn't build for. Frozen so `tack update` never bumps it:

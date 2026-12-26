@@ -16,6 +16,10 @@
     keyboard = cfg.cosmic.input.xkb_config;
 
     settings = {
+      # Runs once tezzeret has bound river's globals. Before that river closes
+      # the shell's and wallpaper's layer surfaces ("window manager did not
+      # bind river_layer_shell_v1"), so the session's units wait for this.
+      startup = [ "systemctl --user start --no-block tezzeret-session.target" ];
       gaps = { outer = 0; inner = 1; };
       focus_follows_pointer = true;
       pointer_follows_focus = true;
