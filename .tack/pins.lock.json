@@ -500,9 +500,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "progress-engine",
-    "rev": "18d44f8fb7a1de2af9a20073c1c339556716a03f",
-    "narHash": "sha256-RYXQti4vzBnPZ2LKivOyktQBjjBnBQmLJpD4LIUCCS4=",
-    "lastModified": 1796844098,
+    "rev": "80f39e3a5de51e4e13a1909d8ac7bf38331dff03",
+    "narHash": "sha256-9Yf3/nEXpfTzkMBfDiHwuRp4kGJrNR09j5x9YX5Bedk=",
+    "lastModified": 1798287020,
     "public": true
   },
   "quadlet-nix": {
