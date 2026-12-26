@@ -93,10 +93,11 @@ in {
         type = lib.types.bool;
         default = true;
         description = ''
-          Whether to route ssh client auth through the 1Password agent
-          (sets IdentityAgent for Host *, writes the 1Password agent.toml,
-          and autostarts the 1Password desktop app). Disable on headless
-          hosts where 1Password is not installed.
+          Whether to run the 1Password desktop app and its agent (writes the
+          1Password agent.toml and autostarts the app), which git's
+          op-ssh-sign signs commits through. ssh itself never uses the agent:
+          it logs in with the on-disk PQ key (the nixos side above). Disable
+          on headless hosts where 1Password is not installed.
         '';
       };
     };
@@ -129,8 +130,6 @@ in {
           ++ lib.optionals config.myHomeManager.ssh.desktopEntries (builtins.attrValues sshTargetDesktops);
       }
       (lib.mkIf config.myHomeManager.ssh.use1Password {
-        programs.ssh.settings."*".IdentityAgent = "~/.1password/agent.sock";
-
         xdg.configFile."1Password/ssh/agent.toml" = {
           text = ''
             [[ssh-keys]]
