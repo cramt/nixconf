@@ -2,6 +2,9 @@
 { ... }:
 let
   site = import ../../myLib/site.nix;
+  # Discovered like modules/flake/phones.nix does.
+  phoneNames = let dir = builtins.readDir ../../phones;
+  in builtins.filter (n: dir.${n} == "directory") (builtins.attrNames dir);
 in {
   flake.nixosModules."features.ssh" = { config, lib, ... }: let
     users = config.myNixOS.home-users;
@@ -129,7 +132,13 @@ in {
               User = "cramt";
               ForwardAgent = true;
             };
-          };
+          }
+          # Phones only have root (Arcanix's sshd, no home users), so plain
+          # `ssh phobos` would otherwise try cramt and get publickey-denied.
+          // lib.genAttrs phoneNames (name: {
+            HostName = "${name}.${site.tailnet_domain}";
+            User = "root";
+          });
         };
         home.packages =
           builtins.attrValues sshTargetPackages
