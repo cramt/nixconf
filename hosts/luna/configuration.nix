@@ -21,11 +21,29 @@ in {
   # core at its minimum. luna sat at 800 MHz under full load and built about
   # 3x slower than callisto. schedutil idles as low and clocks up for work.
   powerManagement.cpuFreqGovernor = "schedutil";
+  # ...but not past 3 GHz. Unpinned, luna's cooling can't hold sustained load
+  # under the 100C Tjmax (it throttled ~300x/s), and from that switch on /pool
+  # took four write-time btrfs tree corruptions (Dec 25-27, the last reproduced
+  # by an hour of rebuilds at 100C) plus rustc/LLVM segfaults on every core.
+  # Measured with stress-ng --cpu 8: 3.4 GHz cap 95C, 3.0 GHz cap 60C with
+  # zero throttles. Remove once the cooler is fixed AND an hour+ rebuild loop
+  # stays under ~80C without corrupting anything.
+  powerManagement.cpufreq.max = 3000000;
 
   boot = {
     loader.systemd-boot.enable = true;
     loader.efi.canTouchEfiVariables = true;
+    # luna corrupted /pool three times in Dec 2026 (btrfs write-time tree
+    # checker: data ref root 256 -> 0, a single cleared bit) and segfaulted
+    # rustc/LLVM on every core. Non-ECC DDR3 can't tell us it flipped, so keep
+    # a full memory test one reboot away.
+    loader.systemd-boot.memtest86.enable = true;
   };
+
+  # MCEs (CPU cache/bus errors) land in rasdaemon's database instead of
+  # scrolling out of the kernel log. The B85/Haswell desktop has no EDAC for
+  # its non-ECC DIMMs, so DRAM bit flips still won't show here.
+  hardware.rasdaemon.enable = true;
 
   security.polkit.enable = true;
 

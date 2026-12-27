@@ -301,6 +301,28 @@
             ++ serviceJobs;
         };
 
+        # luna ran pinned at 800 MHz (peaking ~52C) until the 2026-12-09
+        # governor fix; from then every loaded hour sat at the 100C Tjmax,
+        # throttling ~300 times a second, and nothing said so until btrfs
+        # started aborting transactions.
+        myNixOS.services.alerts.alertRules.hardware = [
+          {
+            alert = "CpuAtTjmax";
+            expr = ''max by (instance) (node_hwmon_temp_celsius{chip=~".*coretemp.*"}) >= 95'';
+            "for" = "10m";
+            annotations = {
+              summary = "{{ $labels.instance }} CPU has been at {{ $value }}C for 10 minutes";
+              description = "Cooling isn't keeping up: check the fan/pump and paste before it starts corrupting things.";
+            };
+          }
+          {
+            alert = "CpuThermalThrottling";
+            expr = "sum by (instance) (rate(node_cpu_package_throttles_total[5m])) > 1";
+            "for" = "15m";
+            annotations.summary = "{{ $labels.instance }} is thermally throttling ({{ $value | humanize }}/s)";
+          }
+        ];
+
         # A bind mount fails outright if its source is missing, and systemd only
         # ever creates the target -- so without this the mount fails, prometheus'
         # StateDirectory= silently recreates /var/lib/prometheus2 on the root
