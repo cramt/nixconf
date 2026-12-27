@@ -147,6 +147,7 @@
 
   home.packages = [
     (import ../../scripts/keep_awake.nix {inherit pkgs;})
+    pkgs.nit
   ];
 
   home.stateVersion = "26.05";

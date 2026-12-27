@@ -42,6 +42,7 @@
     (import ../../scripts/keep_awake.nix { inherit pkgs; })
     pkgs.vintagestoryPackages.latest
     pkgs.bs-sync
+    pkgs.nit
   ];
 
   home.stateVersion = "26.05";
