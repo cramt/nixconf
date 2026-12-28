@@ -232,6 +232,58 @@ deploy *names:
       exit 1
     fi
 
+# Which paths of a closure neither `caches` nor an upstream the hosts already use
+# has a narinfo for; exits 1 if there are any. The caches default to luna's two
+# hestia daemons, so this is how to tell whether hestia alone can serve a host:
+# a green CI run or a working deploy can't, both have other places to fetch from.
+# cramt.cachix.org is left out of the upstreams, since it's only the fallback for
+# what hestia lacks.
+# `just cache_coverage /nix/store/...-nixos-system-luna-...`
+# `just cache_coverage $(readlink /run/current-system) https://cramt.cachix.org`
+cache_coverage path *caches:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    site=$(nix eval --json -f myLib/site.nix)
+    hestia=$(jq -r '"http://\(.hestia.host).\(.tailnet_domain):\(.hestia.ports[])"' <<<"$site")
+    read -ra caches <<<"{{caches}}"
+    [ ${#caches[@]} -gt 0 ] || mapfile -t caches <<<"$hestia"
+    ports=$(jq -r '.hestia.ports | map(tostring) | join("|")' <<<"$site")
+    mapfile -t upstreams < <(nix config show --json \
+      | jq -r '.substituters.value[] | sub("\\?.*"; "") | sub("/$"; "")' | sort -u \
+      | grep -vE ":($ports)\$|//cramt\.cachix\.org\$" | grep -vxF "$(printf '%s\n' "${caches[@]%/}")")
+
+    # A path that isn't here: what an empty store would have to fetch for it.
+    { nix path-info -r "{{path}}" 2>/dev/null \
+      || nix build --dry-run --no-link --store "$tmp/store" "{{path}}" 2>&1 \
+      | sed -n 's#^  \(/nix/store/\)#\1#p'; } | sort -u > "$tmp/left"
+    total=$(wc -l < "$tmp/left")
+    [ "$total" -gt 0 ] || { echo "no closure for {{path}}: not in the store, nor in any substituter" >&2; exit 2; }
+
+    # Drops what $1 serves from $tmp/left. Anything but a 200 or a 404 is a cache
+    # that didn't answer, which must not read as a hole in it.
+    ask() {
+      sed -E "s#^/nix/store/([a-z0-9]{32})-.*#url = \"$1/\1.narinfo\"\noutput = /dev/null#" "$tmp/left" > "$tmp/urls"
+      curl --silent --parallel --parallel-max 32 --retry 3 --connect-timeout 10 \
+        --write-out '%{http_code} %{url}\n' --config "$tmp/urls" > "$tmp/codes" || true
+      if grep -qvE '^(200|404) ' "$tmp/codes"; then
+        echo "$1 did not answer for every path:" >&2
+        grep -m3 -vE '^(200|404) ' "$tmp/codes" >&2; exit 2
+      fi
+      sed -nE 's#^200 .*/([a-z0-9]{32})\.narinfo$#/nix/store/\1-#p' "$tmp/codes" > "$tmp/served"
+      grep -vFf "$tmp/served" "$tmp/left" > "$tmp/next" || true
+      mv "$tmp/next" "$tmp/left"
+      printf '%6d  %s\n' "$(wc -l < "$tmp/served")" "$1" >&2
+    }
+    for url in "${caches[@]%/}" "${upstreams[@]}"; do
+      [ ! -s "$tmp/left" ] || ask "$url"
+    done
+
+    cat "$tmp/left"
+    missing=$(wc -l < "$tmp/left")
+    echo "$missing of $total paths served by none of them" >&2
+    [ "$missing" -eq 0 ]
+
 # Put a host's config onto a machine booted from the installer USB
 # (`nix run .#flash-installer`), via nixos-anywhere. The closure is built (or
 # pulled from the cache) here and copied over; the stick itself only runs sshd.
