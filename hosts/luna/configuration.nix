@@ -15,19 +15,17 @@ in {
   # Kernel modules, microcode, firmware and DHCP come from the report
   # (`just facter luna` to retake it).
   hardware.facter.reportPath = ./facter.json;
-  # Always-on server: facter has no opinion on the governor. Not
-  # "powersave": luna's i7-4770K has no HWP, so the kernel runs intel_pstate
-  # in passive mode, where powersave is the generic governor that pins every
-  # core at its minimum. luna sat at 800 MHz under full load and built about
-  # 3x slower than callisto. schedutil idles as low and clocks up for work.
-  powerManagement.cpuFreqGovernor = "schedutil";
-  # ...but not past 3 GHz. Unpinned, luna's cooling can't hold sustained load
-  # under the 100C Tjmax (it throttled ~300x/s), and from that switch on /pool
-  # took four write-time btrfs tree corruptions (Dec 25-27, the last reproduced
-  # by an hour of rebuilds at 100C) plus rustc/LLVM segfaults on every core.
-  # Measured with stress-ng --cpu 8: 3.4 GHz cap 95C, 3.0 GHz cap 60C with
-  # zero throttles. Remove once the cooler is fixed AND an hour+ rebuild loop
-  # stays under ~80C without corrupting anything.
+  # "powersave" pins every core at 800 MHz: luna's i7-4770K has no HWP, so
+  # intel_pstate runs passive and powersave is the generic min-clock governor.
+  # That's ~3x slower builds, and deliberate: luna's cooler can't hold load.
+  # On schedutil (Dec 9-28) it hit the 100C Tjmax every day, and the btrfs
+  # write-time corruptions, rustc/LLVM segfaults and the Dec 28 hard lockup
+  # all landed at 97-100C. The 3 GHz cap below wasn't enough in real use
+  # (still 97C peaks, 14% of the time >=90C). See docs/luna-overheating.md.
+  # Back to schedutil only once the cooler is fixed (clean/repaste/fan) AND
+  # an hour+ rebuild loop on schedutil stays under ~80C.
+  powerManagement.cpuFreqGovernor = "powersave";
+  # Inert under powersave; kept so flipping back to schedutil isn't uncapped.
   powerManagement.cpufreq.max = 3000000;
 
   boot = {
