@@ -21,6 +21,7 @@
     helium.enable = true;
     helix.enable = true;
     agentsview.enable = true;
+    nit.enable = true;
     hyperbox = {
       enable = true;
       mcp.enable = true;
@@ -42,7 +43,6 @@
     (import ../../scripts/keep_awake.nix { inherit pkgs; })
     pkgs.vintagestoryPackages.latest
     pkgs.bs-sync
-    pkgs.nit
   ];
 
   home.stateVersion = "26.05";

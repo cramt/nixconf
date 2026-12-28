@@ -24,6 +24,7 @@
     rusty-teams.enable = true;
     hyperbox.enable = true;
     helix.enable = true;
+    nit.enable = true;
     blueman.enable = true;
     firefox.profiles = {
       cramt = {
@@ -147,7 +148,6 @@
 
   home.packages = [
     (import ../../scripts/keep_awake.nix {inherit pkgs;})
-    pkgs.nit
   ];
 
   home.stateVersion = "26.05";
