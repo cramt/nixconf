@@ -29,6 +29,9 @@ on := ""
 # the network right now. Offline ones are reported and skipped, not fatal, so
 # this is safe to run whenever. `just deploy luna phobos` narrows it.
 #
+# A skipped host is still built, and left on luna for it to pick up when it's
+# back (modules/services/catch-up.nix). Phones aren't.
+#
 # Targets are `.#deployTargets`, one tagged entry each, contributed by the
 # module that owns the kind:
 #   infra   the Cloudflare/Tailscale infra (infra.nix). Goes first, so DNS for
@@ -44,6 +47,7 @@ on := ""
 deploy *names:
     #!/usr/bin/env bash
     set -euo pipefail
+    started=$(date +%s)
     just _patched
 
     # One tab-separated line per target: name, kind, address.
@@ -130,9 +134,15 @@ deploy *names:
         else echo "  $n ($(field "$n" 3)): offline, skipping" >&2; fi
       done
     }
+    # The host that keeps the skipped ones' systems. It can't do that for itself.
+    keeper=$(nix eval --raw -f myLib/site.nix catch_up.host)
+    keeper_ssh="root@$(field "$keeper" 3)"
+    ssh_keeper() { ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=accept-new "$keeper_ssh" "$@" </dev/null; }
+    skipped=()
+    for h in "${hosts[@]}"; do [ -e "$tmp/$h" ] || [ "$h" = "$keeper" ] || skipped+=("$h"); done
     mapfile -t hosts < <(online "${hosts[@]}")
     mapfile -t phones < <(online "${phones[@]}")
-    if [ $(( ${#hosts[@]} + ${#phones[@]} )) -eq 0 ]; then
+    if [ $(( ${#hosts[@]} + ${#phones[@]} + ${#skipped[@]} )) -eq 0 ]; then
       echo "nothing reachable — nothing to deploy" >&2
       exit 1
     fi
@@ -142,6 +152,22 @@ deploy *names:
     failed=()
 
     if [ ${#hosts[@]} -gt 0 ]; then
+      # This deploy replaces whatever an earlier one left for these hosts. A
+      # host ignores a record older than its last switch anyway, so failing
+      # here is no reason to stop.
+      ssh_keeper catch-up-record clear "$started" "${hosts[@]}" \
+        || echo ">> couldn't clear old catch-up records on $keeper" >&2
+      # One that's activating its record right now would fight deploy-rs over
+      # the switch lock. With the record gone it can't start another.
+      for h in "${hosts[@]}"; do
+        ssh -o BatchMode=yes -o ConnectTimeout=4 "root@$(field "$h" 3)" '
+          for i in $(seq 300); do
+            [ -e /var/lib/catch-up/attempt ] || exit 0
+            [ "$i" -gt 1 ] || echo ">> waiting for '"$h"' to finish catching up" >&2
+            sleep 3
+          done; exit 1' </dev/null || echo ">> $h may still be catching up, deploying anyway" >&2
+      done
+
       # -f our pinned nixpkgs: the CLI matches the one the activation wrappers
       # are built from, rather than the ambient registry.
       # --skip-checks: deploy-rs's pre-deploy `nix flake check` evaluates every
@@ -226,6 +252,32 @@ deploy *names:
       NIX_CONFIG=$'max-jobs = '"$jobs"$'\ncores = {{cores}}' \
         nix run .#arcanix-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" || failed+=("$p")
     done
+
+    # Last, so a closure that's slow or broken holds up nobody who is online,
+    # and a keeper deployed just now already has catch-up-record.
+    leave() {
+      local h=$1 path
+      path=$(nix build --no-link --print-out-paths --fallback --max-jobs "$jobs" --cores {{cores}} \
+        ".#deploy.nodes.$h.profiles.system.path") || return 1
+      if [ "$(hostname)" != "$keeper" ]; then
+        nix copy --no-check-sigs --substitute-on-destination --to "ssh-ng://$keeper_ssh" "$path" || return 1
+      fi
+      ssh_keeper catch-up-record set "$started" "$h" "$path" || return 1
+      echo ">> $h is offline, left $path on $keeper for it" >&2
+    }
+    if [ ${#skipped[@]} -gt 0 ]; then
+      if ! ssh_keeper 'command -v catch-up-record' >/dev/null; then
+        echo ">> $keeper can't take records (offline, or not deployed with catch-up yet)" >&2
+        failed+=("${skipped[@]/#/catch-up:}")
+      else
+        if command -v tri >/dev/null && [ "{{builder}}" = tri ]; then
+          IETS_NIX_FALLBACK=never TRISKAIDEKAPHILE_PURPOSE=deploy tri build --no-link -v \
+            $(printf '.#deploy.nodes.%s.profiles.system.path ' "${skipped[@]}") \
+            || echo ">> tri build failed; nix builds what's missing" >&2
+        fi
+        for h in "${skipped[@]}"; do leave "$h" || failed+=("catch-up:$h"); done
+      fi
+    fi
 
     if [ ${#failed[@]} -gt 0 ]; then
       echo "failed: ${failed[*]}" >&2

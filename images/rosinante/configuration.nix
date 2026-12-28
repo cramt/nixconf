@@ -30,6 +30,8 @@ in {
     services.sshd.enable = true;
     # Nothing scrapes a stick that's plugged in for an hour.
     services.metrics.exporter.enable = false;
+    # Not a deploy target, and a live ISO has no system profile to move.
+    services.catch-up.enable = false;
   };
 
   # The installer's root ssh, with the fleet keys, so `just install <host>

@@ -17,8 +17,9 @@ My personal NixOS configuration, managing a fleet of machines using [flake-parts
 
 ```bash
 # Deploy everything: the infra, then every host and phone answering on the
-# tailnet right now, skipping the ones that are off. Runs from any host, on or
-# off the home network, and the machine you run it on is just another target.
+# tailnet right now. Hosts that are off pick theirs up from luna when they're back
+# (modules/services/catch-up.nix); phones that are off are skipped. Runs from any host,
+# on or off the home network, and the machine you run it on is just another target.
 just deploy
 just deploy luna phobos     # ...or narrow it to named targets (`nix eval .#deployTargets`)
 

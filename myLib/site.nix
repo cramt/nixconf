@@ -28,4 +28,10 @@
     # main's pushes, and `update`'s, which is what `just update` merges.
     branches = ["main" "update"];
   };
+  # Where `just deploy` leaves the systems of hosts it had to skip, and where
+  # they fetch them (modules/services/catch-up.nix).
+  catch_up = {
+    host = "luna";
+    port = 9444;
+  };
 }
