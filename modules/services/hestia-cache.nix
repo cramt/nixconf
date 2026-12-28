@@ -22,7 +22,7 @@ in {
   }: let
     cfg = config.myNixOS.services.hestia-cache;
     isServer = config.networking.hostName == h.host;
-        address =
+    address =
       if isServer
       then "127.0.0.1"
       else "${h.host}.${site.tailnet_domain}";
@@ -30,17 +30,7 @@ in {
       if isServer
       then "[::]"
       else "127.0.0.1";
-    # v4.0.0-beta.3 can't read a public ghcr package anonymously, which is all
-    # luna does: it asks the token endpoint for pull,push (ghcr denies the whole
-    # request), and without a GitHub token it doesn't know it's on ghcr, lists
-    # packs by tag, finds none (ghcr content is untagged) and marks every pack
-    # evicted. hestia-reload-interval adds `--reload-interval`: serve reads the
-    # published heads once at startup (a CI job's daemon dies with the job),
-    # so a shared one never saw a later push. Neither is filed upstream yet;
-    # drop each patch once the input carries an equivalent.
-    hestia = inputs.hestia.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./hestia-anonymous-pull.patch ./hestia-reload-interval.patch];
-    });
+    hestia = inputs.hestia.packages.${pkgs.stdenv.hostPlatform.system}.default;
   in {
     options.myNixOS.services.hestia-cache.enable =
       lib.mkEnableOption "myNixOS.services.hestia-cache"

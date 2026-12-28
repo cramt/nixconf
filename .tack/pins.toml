@@ -173,14 +173,16 @@ group = "own"
 exclude_follow = ["nixpkgs"]
 
 # The fleet binary cache (modules/services/hestia-cache.nix): CI pushes to
-# ghcr through it, luna serves that to the fleet. The beta fork, because
-# only it has the OCI backend, and from source at a tag because no release
-# carries it yet (v4.0.0-beta.2 predates it, beta.3 is a bare tag). Move to
-# github:Mic92/hestia once a stable release ships the `oci` input. No
+# ghcr through it, luna serves that to the fleet. Our fork's main: upstream's
+# v4 beta, the only line with the OCI backend, plus our open PRs:
+#   https://github.com/Mic92/hestia-beta/pull/21 (anonymous ghcr reads)
+#   https://github.com/Mic92/hestia-beta/pull/22 (--reload-interval)
+#   https://github.com/Mic92/hestia-beta/pull/24 (compaction hid live paths)
+# Go back to upstream once a release has the OCI backend and all three. No
 # nixpkgs follows: it cross-builds a static musl binary against its own lock.
 [inputs.hestia]
-url = "github:Mic92/hestia-beta/v4.0.0-beta.3"
-group = "services"
+url = "github:cramt/hestia-beta"
+group = "own"
 exclude_follow = ["nixpkgs"]
 
 # Games that need more than "install it from nixpkgs" — each package carries

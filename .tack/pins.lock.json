@@ -15,7 +15,7 @@
     "foundryvtt": "github:nix-foundryvtt/nix-foundryvtt",
     "gnome-shell": "github:GNOME/gnome-shell/50.1",
     "helium-browser": "github:schembriaiden/helium-browser-nix-flake",
-    "hestia": "github:Mic92/hestia-beta/v4.0.0-beta.3",
+    "hestia": "github:cramt/hestia-beta",
     "home-manager": "github:nix-community/home-manager",
     "hyperbox": "github:daedlock/hyperbox",
     "hyprshell": "github:H3rmt/hyprshell",
@@ -217,11 +217,11 @@
   },
   "hestia": {
     "type": "github",
-    "owner": "Mic92",
+    "owner": "cramt",
     "repo": "hestia-beta",
-    "rev": "e5e600c0c4e31f2eeaf3f6851c3b9ac9d774f1e8",
-    "narHash": "sha256-j+gMTUo7hVJumtKQWQH7IYXK5UgmnSKDyyoGtNrZBJ4=",
-    "lastModified": 1788817681,
+    "rev": "11be72ebc5b534d2f8562f7066cfd95be79086bb",
+    "narHash": "sha256-lvjwnyQNRL3CuSUzS6Ju4O6pY1g8ovPEf23OqMJVB1Q=",
+    "lastModified": 1798491389,
     "public": true
   },
   "home-manager": {
