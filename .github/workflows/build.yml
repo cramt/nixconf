@@ -131,9 +131,9 @@ jobs:
       # The fleet cache (modules/services/hestia-cache.nix): substitutes what
       # earlier runs pushed, and pushes what this leg built, closure included,
       # to ghcr. luna serves the same registry to the fleet. Paths an upstream
-      # cache signed stay out of it, since every host has those caches anyway;
-      # cramt.cachix.org is deliberately not on that list, so my-nixpkgs'
-      # packages ride along. `oci` repeats myLib/site.nix's hestia.oci.
+      # cache signed stay out of it, since every host has those caches anyway.
+      # CI doesn't read cramt.cachix.org at all, so my-nixpkgs' packages get
+      # built here and ride along. `oci` repeats myLib/site.nix's hestia.oci.
       - &hestia
         uses: Mic92/hestia-beta@v4.0.0-beta.3
         with:
@@ -151,20 +151,6 @@ jobs:
           # A host closure is GBs on the first push; the 300 s default drain
           # would give up on it.
           drain-timeout: 3600
-
-      # Fallback while hestia-beta drops root contents across runs: a drain
-      # whose view lacks the root publishes a bare c- head that resets it
-      # (2026-11-27: 9 of luna's 682 non-upstream paths stayed servable).
-      # Remove once that's fixed upstream and luna serves a whole closure.
-      - &cachix
-        uses: cachix/cachix-action@v17
-        with:
-          name: cramt
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          # The daemon fails the job when an upload stalls past its hard 60s
-          # shutdown drain (https://github.com/cachix/cachix/pull/749, unreleased
-          # after 1.13.0); plain `cachix push` in the post step has no such cap.
-          useDaemon: false
 
       # Neither nix.package (Determinate Nix built against our nixpkgs, Felix on
       # venus) is in a public cache, so legs compile them, and their tests nest the Nix sandbox. Ubuntu
@@ -217,7 +203,6 @@ jobs:
       - *install-nix
       - *hestia-bin
       - *hestia
-      - *cachix
       - *userns
       - *patched
 
@@ -248,7 +233,6 @@ jobs:
       - *install-nix
       - *hestia-bin
       - *hestia
-      - *cachix
       - *userns
       - *patched
 

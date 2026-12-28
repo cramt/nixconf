@@ -172,6 +172,9 @@
         narinfo-cache-positive-ttl = 3600;
         trusted-users = ["cramt" "root"];
         substituters = [
+          # Read-only leftover: CI stopped pushing on 2026-12-28 (44 GiB on a
+          # 5 GiB free plan). Goes once my-nixpkgs' CI pushes to hestia and
+          # luna serves a whole host closure (CLAUDE.md, Binary cache).
           "https://cramt.cachix.org"
           "https://nvf.cachix.org"
           "https://nixos-raspberrypi.cachix.org"
