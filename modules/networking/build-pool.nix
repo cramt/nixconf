@@ -57,6 +57,14 @@
 
       config = lib.mkMerge [
       (lib.mkIf config.myNixOS.tri.enable {
+        # iets roots every closure it builds under ~/.cache/iets/roots and
+        # never lets one go, so a builder keeps every whole-fleet deploy it
+        # ever ran: on luna 2026-12-29, 18 roots back to Dec 14 pinned ~160G
+        # of a 228G root, and the min-free GC looped freeing nothing while
+        # builds queued on its lock. A root iets still uses is rewritten on
+        # each run, so ageing by mtime only drops the ones nothing asked for
+        # in two days. Remove once iets expires its own roots.
+        systemd.user.tmpfiles.rules = ["e %C/iets/roots - - - m:2d"];
         # triskaidekaphile with the pool as its machines, so a plain
         # `triskaidekaphile build DRV` places each build on whichever member
         # will finish it first. Home is this machine's own daemon, whichever
