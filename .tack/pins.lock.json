@@ -1,6 +1,7 @@
 {
   "$declared": {
     "arcanix": "github:cramt/arcanix",
+    "base16": "github:SenchoPens/base16.nix",
     "chipsmith": "github:A-H-Technology/chipsmith",
     "cosmic-manager": "github:HeitorAugustoLN/cosmic-manager",
     "darkmingo-cockatrice-theme": "github:mingomongo/DarkMingo-Theme-for-Cockatrice",
@@ -13,7 +14,7 @@
     "fenix": "github:nix-community/fenix",
     "flake-parts": "github:hercules-ci/flake-parts",
     "foundryvtt": "github:nix-foundryvtt/nix-foundryvtt",
-    "gnome-shell": "github:GNOME/gnome-shell/50.1",
+    "gnome-shell": "github:GNOME/gnome-shell/51.2",
     "helium-browser": "github:schembriaiden/helium-browser-nix-flake",
     "hestia": "github:cramt/hestia-beta",
     "home-manager": "github:nix-community/home-manager",
@@ -65,6 +66,27 @@
     "narHash": "sha256-o9xg7W+1u/GHgRCx6ny0bLu6KtQALCX7TOuiVekIf1k=",
     "lastModified": 1797954225,
     "public": true
+  },
+  "base16": {
+    "type": "github",
+    "owner": "SenchoPens",
+    "repo": "base16.nix",
+    "rev": "6f25db30fd031b5e4abc4731d538e76c2e268b4e",
+    "narHash": "sha256-qIsgj5RJTE4zb3TEvX2hYAOowtt4K7ZXYz/4dQiNXIw=",
+    "lastModified": 1792239470,
+    "patched": {
+      "path": "/nix/store/iak45w7snpgd9dqhvh01c018w07wf6q7-source",
+      "narHash": "sha256-R/GDRjQbk1Dz+rhCfV7n2TBevnf8w7H5qh5iO+eohRk=",
+      "lastModified": 1792239470,
+      "patches": [
+        {
+          "source": "patches/base16/declare-nixpkgs.patch",
+          "file": "patches/base16/declare-nixpkgs.patch",
+          "sha256": "e1565023330b95cc392958a3f24b68dea7cf7e38fcbd72ca22a775b010577cc8"
+        }
+      ],
+      "diff": "ab616af60b2a20a1ece97a46245983f3e29dc7f73ea70507cc5547c63f7d0f90"
+    }
   },
   "chipsmith": {
     "type": "github",
@@ -197,12 +219,12 @@
     "type": "github",
     "owner": "GNOME",
     "repo": "gnome-shell",
-    "rev": "e0fdc4c13250e9a9b8ea9594c83925274f4a5dca",
-    "narHash": "sha256-RJFlFW8GiMei6oqUGrMkGEvVqOH8U7Q8abc1yK4VKD8=",
-    "lastModified": 1776175984,
+    "rev": "c3d48039cc35374cd00f05bdb3b36a17809d59a8",
+    "narHash": "sha256-N95ScjHYz60XAAkr8qxzXmcevf+PbIB8AJoFBgM14rE=",
+    "lastModified": 1795786243,
     "archive": {
-      "hash": "sha256-MHwB5IElma5hAZo9PgfrgRO8khn4xeKM5KdZAEnZtBY=",
-      "outHash": "sha256-vNJvRUi7aHXMalCizutoqirPmG9xhpUknbnrBiN90DA="
+      "hash": "sha256-LnGvycLjLZmhlXsOFrCHLO++3Qb+phjTzZs/SUziF2Y=",
+      "outHash": "sha256-O+bcqPL2F7U+uSl8LTgG89Ty8IO9ObdXQbtXg/TCwwc="
     },
     "public": true
   },
@@ -228,9 +250,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "home-manager",
-    "rev": "24e60be4c1e46ad242ef55631be1eabcb5f4065e",
-    "narHash": "sha256-QaGnMLLsQ5OAAZmbvCPVN3gzJbgQKctlXnc/ObujPvY=",
-    "lastModified": 1796790674,
+    "rev": "0b8ed64e63c69c08426845e583ea89c4f117bb5f",
+    "narHash": "sha256-ne9AGKDSeXO0wPx9gVxiqzxYqrwkGW2SnZK8N5KFZOU=",
+    "lastModified": 1798560109,
     "public": true
   },
   "hyperbox": {
@@ -527,24 +549,10 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "stylix",
-    "rev": "e58bc9045048a20e8e69198b698924c3eac045e5",
-    "narHash": "sha256-36R2EmHGmBeV716Au00MlA5Jwnf3nPrmLb2u4BNghdQ=",
-    "lastModified": 1796772142,
-    "patched": {
-      "path": "/nix/store/d7njlkk2b9mg1qprivl73gpjq4gwh24z-source",
-      "narHash": "sha256-q6RHYbgcBkOGjrAO8BB+K6VJKZDHYlbjIPxfZM2JCCQ=",
-      "lastModified": 1796772142,
-      "patches": [
-        {
-          "source": "https://github.com/nix-community/stylix/pull/2497",
-          "url": "https://github.com/nix-community/stylix/pull/2497",
-          "file": "patches/stylix/pr-2497.patch",
-          "sha256": "ce3620c8a418ad1d7383b1b22541469c2691e8fc42d2eb0f7a6f307971aa6eb7",
-          "head": "82c8e1e4981881c0629880645f95aecb189bb31f"
-        }
-      ],
-      "diff": "478f991a9885d5a43497b65c6a39d74e07f4e23b87954e6793fe529fc9025745"
-    }
+    "rev": "2d4f87f98b0718cd801389d3f8ec07d6be43fa4a",
+    "narHash": "sha256-+D0I1g+VGB+kHhfW0Koe6z+LbgDRxLvIOaH/B6U2KPg=",
+    "lastModified": 1798492694,
+    "public": true
   },
   "systems": {
     "type": "github",

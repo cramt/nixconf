@@ -247,8 +247,23 @@ group = "core"
 [inputs.stylix]
 url = "github:nix-community/stylix"
 group = "desktop"
-follows = { gnome-shell = "gnome-shell" }
-patches = ["https://github.com/nix-community/stylix/pull/2497"]
+follows = { gnome-shell = "gnome-shell", base16 = "base16" }
+
+# Stylix's base16.nix, pinned here only to declare its nixpkgs input. Its
+# flake.nix takes `nixpkgs` as an implicit input (an `outputs` argument that
+# `inputs` never declares, which Nix fills from the registry or stylix's
+# follows), and tack only wires declared inputs, so it was called without one:
+# "function 'outputs' called without required argument 'nixpkgs'". The patch
+# declares it, and all_follow hands it ours.
+# Upstream: https://github.com/SenchoPens/base16.nix (declare nixpkgs) or tack
+# (resolve implicit inputs), neither filed yet.
+# Remove when base16.nix declares nixpkgs in `inputs` (tack update then fails
+# to apply the patch, which says so) or tack resolves implicit inputs; drop
+# base16 from stylix's follows with it.
+[inputs.base16]
+url = "github:SenchoPens/base16.nix"
+group = "desktop"
+patches = ["patches/base16/declare-nixpkgs.patch"]
 
 # Stylix fetches gnome-shell's sass sources to build the themed gresource that
 # GDM's greeter uses (saturn and mars run gdm), so this tarball is pulled
@@ -261,7 +276,7 @@ patches = ["https://github.com/nix-community/stylix/pull/2497"]
 # applying (loudly). Remove once stylix stops sourcing gnome-shell from
 # gitlab.gnome.org.
 [inputs.gnome-shell]
-url = "github:GNOME/gnome-shell/50.1"
+url = "github:GNOME/gnome-shell/51.2"
 group = "desktop"
 type = "fetch"
 
