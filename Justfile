@@ -237,7 +237,11 @@ deploy *names:
       fi
       # deploy-rs's first evaluations would only repeat one still going
       [ -z "$prewarm" ] || wait "$prewarm" || true
-      "${shim[@]}" nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --targets "${hosts[@]/#/.#}" -- \
+      # --rollback-succeeded false: by default one host failing to activate
+      # revokes every host this run already switched, so a home-manager clobber
+      # on saturn put luna back on its old system too. Each host's own magic
+      # rollback still guards it.
+      "${shim[@]}" nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --rollback-succeeded false --targets "${hosts[@]/#/.#}" -- \
         --fallback --max-jobs "$jobs" --cores {{cores}} || { failed+=("hosts"); ok=false; }
       t2=$(date +%s.%N)
       build_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')

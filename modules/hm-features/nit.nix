@@ -109,6 +109,11 @@
         };
         Install.WantedBy = ["default.target"];
       };
+      # `nit service install` wrote these same two files before this unit
+      # existed, and home-manager refuses to clobber them, which fails the
+      # whole switch.
+      xdg.configFile."systemd/user/nit.service".force = true;
+      xdg.configFile."systemd/user/default.target.wants/nit.service".force = true;
     };
   };
 }
