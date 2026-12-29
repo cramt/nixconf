@@ -43,6 +43,22 @@ in {
   # its non-ECC DIMMs, so DRAM bit flips still won't show here.
   hardware.rasdaemon.enable = true;
 
+  # luna hung on 2026-12-29 17:07 with MemAvailable at 1 GB and load 37 (agent
+  # builds: one `tri build` alone held 7.4 GB), journal cut off mid-line, no
+  # oops: with no swap at all the kernel thrashes page cache instead of
+  # killing anything. zram gives it room to breathe, and oomd kills the
+  # hungriest cgroup (an agent's or a build's, not a service's) once memory
+  # pressure stays high, before the box locks up.
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+  };
+  systemd.oomd = {
+    enableUserSlices = true;
+    enableRootSlice = true;
+  };
+  systemd.services.nix-daemon.serviceConfig.ManagedOOMMemoryPressure = "kill";
+
   security.polkit.enable = true;
 
   # T3 Code checks out git worktrees under ~/.t3, each carrying a multi-GB Rust
