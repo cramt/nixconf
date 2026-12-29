@@ -25,8 +25,10 @@
       x86_64-linux = 37515;
       aarch64-linux = 37516;
     };
-    # main's pushes, and `update`'s, which is what `just update` merges.
-    branches = ["main" "update"];
+    # main's pushes, `update`'s, which is what `just update` merges, and
+    # my-nixpkgs' main (its CI pushes here with `branch: my-nixpkgs-<ref>`, so
+    # its roots never collide with ours).
+    branches = ["main" "update" "my-nixpkgs-main"];
   };
   # Where `just deploy` leaves the systems of hosts it had to skip, and where
   # they fetch them (modules/services/catch-up.nix).
