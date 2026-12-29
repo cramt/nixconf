@@ -54,6 +54,32 @@ jobs:
             git switch -c update origin/main
           fi
 
+      # Which pins were held back last run and for how many runs in a row,
+      # how many runs in a row failed outright, and how many runs in a row
+      # found update's last build red, carried from run to run as an artifact.
+      # Missing (first run, expired) just starts the counts at 0.
+      - name: Load last run's stall counts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/prev"
+          prev=$(gh run list -w update.yml -L 10 --json databaseId,status \
+            -q "[.[] | select(.status == \"completed\" and .databaseId != ${{ github.run_id }})][0].databaseId // empty")
+          [ -z "$prev" ] || gh run download "$prev" -n update-stalls -D "$RUNNER_TEMP/prev" || true
+          touch "$RUNNER_TEMP/prev/held-streaks" "$RUNNER_TEMP/prev/fail-streak" "$RUNNER_TEMP/prev/red-streak"
+          # A bump that breaks eval or a build never shows up as a held-back
+          # pin, it just leaves `update` red and `just update` merging older
+          # green commits. So also read the newest finished "Build & Cache"
+          # on update's first-parent history (pending ones still building).
+          git rev-parse -q --verify origin/update >/dev/null || exit 0
+          for sha in $(git rev-list --first-parent -n 10 origin/update); do
+            state=$(gh api "repos/${{ github.repository }}/commits/$sha/status" \
+              --jq '[.statuses[] | select(.context == "Build & Cache")][0].state // "unbuilt"')
+            case "$state" in
+              success|failure|error) echo "$state $sha" > "$RUNNER_TEMP/last-build"; break ;;
+            esac
+          done
+
       - name: Update tack pins
         id: bump
         continue-on-error: true
@@ -61,17 +87,20 @@ jobs:
           # tack reads this for GitHub API calls; `just hard_update` also
           # forwards it to nix as access-tokens.
           GITHUB_TOKEN: ${{ github.token }}
+          TACK_HELD_BACK: ${{ runner.temp }}/held-back
         run: nix shell nixpkgs#just --command just hard_update
 
-      # A bump that died halfway (one nix-update erroring) can leave a file
-      # half-rewritten, so drop it rather than commit it. The main merge above
-      # still gets pushed and built, so `update` keeps tracking main.
+      # hard_update only fails on something other than a single pin (those are
+      # held back and listed instead), which can leave a file half-rewritten,
+      # so drop it rather than commit it. The main merge above still gets
+      # pushed and built, so `update` keeps tracking main.
       - name: Commit bump
         run: |
           if [ "${{ steps.bump.outcome }}" != success ]; then
             git reset -q --hard
           elif ! git diff --quiet; then
-            git commit -qam "update: tack pins ($(date -u +'%F %H:%M'))"
+            held=$(cut -f1 "$RUNNER_TEMP/held-back" 2>/dev/null | paste -sd' ' || true)
+            git commit -qam "update: tack pins ($(date -u +'%F %H:%M'))${held:+$'\n\n'held back: $held}"
           fi
 
       # Pushes with GITHUB_TOKEN don't fire push events (GitHub's recursion
@@ -87,6 +116,94 @@ jobs:
             git push origin update
             gh workflow run build.yml --ref update
           fi
+
+      # A held-back pin is a warning the first run (a 504 fixes itself) and
+      # fails the run once it's held back twice in a row, so a stall stays red
+      # instead of hiding behind the pins that did bump. Alex gets a DM the
+      # run a stall starts and once a day (every 4th run) while it lasts.
+      - name: Report held-back pins
+        if: ${{ always() }}
+        env:
+          YELLIV_BOT_TOKEN: ${{ secrets.YELLIV_BOT_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUMP: ${{ steps.bump.outcome }}
+        run: |
+          state="$RUNNER_TEMP/state"; prev="$RUNNER_TEMP/prev"
+          mkdir -p "$state" "$prev"
+          touch "$RUNNER_TEMP/held-back" "$prev/held-streaks" "$prev/fail-streak" "$prev/red-streak"
+          # Only a run that got as far as tack says anything about the pins;
+          # a failed run keeps the last counts instead of resetting them.
+          if [ "$BUMP" = success ]; then
+            while IFS=$'\t' read -r pin reason; do
+              n=$(awk -v p="$pin" '$1 == p {print $2}' "$prev/held-streaks")
+              echo "$pin $(( ${n:-0} + 1 ))"
+            done < "$RUNNER_TEMP/held-back" > "$state/held-streaks"
+            echo 0 > "$state/fail-streak"
+          else
+            cp "$prev/held-streaks" "$state/held-streaks"
+            echo $(( $(cat "$prev/fail-streak" 2>/dev/null || echo 0) + 1 )) > "$state/fail-streak"
+          fi
+          fails=$(cat "$state/fail-streak")
+          # No finished build to look at says nothing, so the count carries.
+          read -r build built_sha 2>/dev/null < "$RUNNER_TEMP/last-build" || build=""
+          red=$(cat "$prev/red-streak"); red=${red:-0}
+          case "$build" in
+            success) red=0 ;;
+            failure|error) red=$(( red + 1 )) ;;
+          esac
+          echo "$red" > "$state/red-streak"
+
+          # Nags on the run a streak reaches 2 (held back, red build) or 1 (failed),
+          # then every 4th run after.
+          nag() { [ "$1" -ge "$2" ] && [ $(( ($1 - $2) % 4 )) -eq 0 ]; }
+          alerts=(); stalled=0
+          {
+            echo "## Update"
+            if [ "$BUMP" != success ]; then
+              echo "**just hard_update failed** ($fails run(s) in a row): main was merged and built, nothing was bumped."
+              nag "$fails" 1 && alerts+=("update.yml failed $fails run(s) in a row, nothing bumped")
+            fi
+            if [ -n "$build" ] && [ "$red" -ge 1 ]; then
+              echo "**update's last build is red** (${built_sha:0:9}, seen $red run(s) in a row): \`just update\` keeps merging older green commits."
+              [ "$red" -lt 2 ] || echo "::error title=update build red $red runs in a row::${built_sha:0:9} failed Build & Cache" >&2
+              nag "$red" 2 && alerts+=("update's build (${built_sha:0:9}) red $red runs in a row, \`just update\` is stuck on an older commit")
+            fi
+            if [ -s "$RUNNER_TEMP/held-back" ]; then
+              echo; echo "| pin | runs in a row | why |"; echo "|---|---|---|"
+              while IFS=$'\t' read -r pin reason; do
+                n=$(awk -v p="$pin" '$1 == p {print $2}' "$state/held-streaks")
+                echo "| $pin | $n | ${reason//|/\\|} |"
+                if [ "$n" -ge 2 ]; then
+                  stalled=1; echo "::error title=$pin held back $n runs in a row::$reason" >&2
+                else
+                  echo "::warning title=$pin held back::$reason" >&2
+                fi
+                nag "$n" 2 && alerts+=("$pin held back $n runs in a row: $reason")
+              done < "$RUNNER_TEMP/held-back"
+            elif [ "$BUMP" = success ]; then
+              echo "Every pin updated."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ ${#alerts[@]} -gt 0 ]; then
+            msg="nixconf updates are stalling ($RUN_URL)"
+            for a in "${alerts[@]}"; do msg+=$'\n'"- ${a:0:300}"; done
+            if [ -n "$YELLIV_BOT_TOKEN" ]; then
+              bash modules/hm-features/claude-skills/dm-me/dm-me.sh "${msg:0:1900}" \
+                || echo "::warning::couldn't DM the stall alert"
+            else
+              echo "::warning::no YELLIV_BOT_TOKEN secret, so nobody was DMed about: ${alerts[*]}"
+            fi
+          fi
+          [ "$stalled" -eq 0 ]
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: update-stalls
+          path: ${{ runner.temp }}/state/
+          retention-days: 30
+          if-no-files-found: ignore
 
       - name: Fail if the bump failed
         if: ${{ steps.bump.outcome != 'success' }}

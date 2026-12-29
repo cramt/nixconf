@@ -459,8 +459,39 @@ _pins:
 
 # Pin or group names (see .tack/pins.toml), or none for everything. gh's token
 # lifts GitHub's 60 req/h anonymous cap.
+#
+# tack comes straight from its pin, not `nix run .#tack`: that evaluates the
+# whole flake first, so one unreachable input (codeberg 504ing) or a patched
+# tree not yet in the store stopped every pin from updating.
+#
+# A pin tack can't update (fetch error, patch no longer applying) stays at its
+# old lock and the others still bump; the run only fails on anything else.
+# Held-back pins are listed on stderr and, as `<pin>\t<reason>` lines, in
+# $TACK_HELD_BACK when set (update.yml's streak tracking reads it).
 update_pins *pins:
-    GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" nix run .#tack -- update {{pins}}
+    #!/usr/bin/env bash
+    set -uo pipefail
+    export GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}"
+    sys=$(nix eval --impure --raw --expr builtins.currentSystem)
+    tack=$(nix build --no-link --print-out-paths -f .tack "tack.packages.$sys.tack") || exit 1
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    "$tack/bin/tack" update {{pins}} 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+    # A patch that stopped applying leaves its rejects behind; the reason
+    # line already names the hunks.
+    find .tack/patches -name '*.rej' -delete
+    held=$(sed -nE 's/^([A-Za-z0-9_.-]+): FAILED: (.*)$/\1\t\2/p' "$log")
+    [ -z "${TACK_HELD_BACK:-}" ] || printf '%s' "$held${held:+$'\n'}" > "$TACK_HELD_BACK"
+    if [ "$rc" -ne 0 ] && [ -z "$held" ]; then
+      echo "tack update failed (exit $rc) without naming a pin" >&2; exit "$rc"
+    fi
+    # The lock just changed, and anything evaluating the flake next needs the
+    # new patched trees in the store.
+    just _patched || exit 1
+    if [ -n "$held" ]; then
+      echo -e "\033[1;33mheld back at their old lock:\033[0m $(cut -f1 <<<"$held" | tr '\n' ' ')" >&2
+    fi
 
 # Merge the newest commit on `update` that CI built green into main and push.
 # update.yml keeps that branch bumped and caught up with main every 6h, and a
