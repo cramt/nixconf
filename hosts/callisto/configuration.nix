@@ -114,6 +114,10 @@
     AllowHybridSleep = "no";
   };
 
+  # Its own hestia daemon (~0.9 GB RSS at peak) so the cache survives luna
+  # being off. x86_64 only: no binfmt here, so it never substitutes aarch64.
+  myNixOS.services.hestia-cache.source.x86_64-linux = "local";
+
   # PSK from 1Password via op-secrets, which needs the network for its first
   # fetch: a fresh install comes up on ethernet once.
   myNixOS.wifi = {

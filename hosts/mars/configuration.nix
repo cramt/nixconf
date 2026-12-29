@@ -95,6 +95,13 @@
 
   networking.networkmanager.enable = true;
   myNixOS.local-dns.enable = true;
+  # Its own hestia daemons (~0.9 GB RSS each at peak) so the cache survives
+  # luna being off. aarch64 too: binfmt builds for it here.
+  myNixOS.services.hestia-cache.source = {
+    x86_64-linux = "local";
+    aarch64-linux = "local";
+  };
+
   myNixOS.services.network-probes.enable = true;
   # NetworkManager pulls ModemManager in by default; there is no modem here.
   networking.modemmanager.enable = false;

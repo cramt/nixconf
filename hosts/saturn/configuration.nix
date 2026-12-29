@@ -286,6 +286,13 @@ in {
   networking.networkmanager.enable = true;
   myNixOS.ingress-shaping.enable = true;
   myNixOS.local-dns.enable = true;
+  # Its own hestia daemons (~0.9 GB RSS each at peak) so the cache survives
+  # luna being off. aarch64 too: binfmt builds for it here.
+  myNixOS.services.hestia-cache.source = {
+    x86_64-linux = "local";
+    aarch64-linux = "local";
+  };
+
   myNixOS.services.network-probes.enable = true;
 
   # The T3 Code server's own settings (myNixOS.services.t3code is the fleet
