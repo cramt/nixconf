@@ -50,6 +50,18 @@ inputs: [
     });
   })
 
+  # cosmic-ctl's CLI tests are unit tests that find the binary through
+  # assert_cmd's cargo_bin, which needs CARGO_BIN_EXE_cosmic-ctl and that cargo
+  # only sets for integration tests; the newer cargo in nixpkgs dropped the
+  # target-dir fallback. https://github.com/cosmic-ext-orbit/cosmic-ctl/issues/15,
+  # nixpkgs https://github.com/NixOS/nixpkgs/issues/609012. Drop once either
+  # closes (the tests move to tests/ or nixpkgs skips them).
+  (final: prev: {
+    cosmic-ext-ctl = prev.cosmic-ext-ctl.overrideAttrs (old: {
+      checkFlags = (old.checkFlags or []) ++ ["--skip=tests::cli::"];
+    });
+  })
+
   (import ./local-packages.nix).overlay
 
   # pkgs.determinate-nix: nix-src's own build on its own nixpkgs (see its pin).
