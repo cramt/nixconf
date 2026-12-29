@@ -1,3 +1,6 @@
+# Foundry's zips are `requireFile` (a licensed download), so a cache is the only
+# place a build finds them. No host reads cramt.cachix.org anymore, so this
+# needs a new target before foundryvtt is enabled again anywhere.
 add_foundry_zips:
     #!/usr/bin/env nu
     ls ../nix-static/ | each { |it| nix-store --add-fixed sha256 $it.name } | each { |path| cachix push cramt $path }
@@ -292,10 +295,8 @@ deploy *names:
 # has a narinfo for; exits 1 if there are any. The caches default to luna's two
 # hestia daemons, so this is how to tell whether hestia alone can serve a host:
 # a green CI run or a working deploy can't, both have other places to fetch from.
-# cramt.cachix.org is left out of the upstreams, since it's only the fallback for
-# what hestia lacks.
 # `just cache_coverage /nix/store/...-nixos-system-luna-...`
-# `just cache_coverage $(readlink /run/current-system) https://cramt.cachix.org`
+# `just cache_coverage $(readlink /run/current-system) http://localhost:37515`
 cache_coverage path *caches:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -307,7 +308,7 @@ cache_coverage path *caches:
     ports=$(jq -r '.hestia.ports | map(tostring) | join("|")' <<<"$site")
     mapfile -t upstreams < <(nix config show --json \
       | jq -r '.substituters.value[] | sub("\\?.*"; "") | sub("/$"; "")' | sort -u \
-      | grep -vE ":($ports)\$|//cramt\.cachix\.org\$" | grep -vxF "$(printf '%s\n' "${caches[@]%/}")")
+      | grep -vE ":($ports)\$" | grep -vxF "$(printf '%s\n' "${caches[@]%/}")")
 
     # A path that isn't here: what an empty store would have to fetch for it.
     { nix path-info -r "{{path}}" 2>/dev/null \

@@ -88,6 +88,7 @@
           tack
           nix-prefetch-docker
           sshpass
+          # Only for `just add_foundry_zips`; goes with it.
           cachix
         ]
         ++ ld_packages;

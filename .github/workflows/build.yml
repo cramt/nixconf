@@ -61,8 +61,8 @@ jobs:
       # earlier runs pushed, and pushes what this leg built, closure included,
       # to ghcr. luna serves the same registry to the fleet. Paths an upstream
       # cache signed stay out of it, since every host has those caches anyway.
-      # CI doesn't read cramt.cachix.org at all, so my-nixpkgs' packages get
-      # built here and ride along. `oci` repeats myLib/site.nix's hestia.oci.
+      # my-nixpkgs' CI pushes into the same package under its own roots.
+      # `oci` repeats myLib/site.nix's hestia.oci.
       - &hestia
         uses: cramt/hestia-beta@main
         with:
