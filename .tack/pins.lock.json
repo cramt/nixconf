@@ -3,7 +3,6 @@
     "arcanix": "github:cramt/arcanix",
     "base16": "github:SenchoPens/base16.nix",
     "chipsmith": "github:A-H-Technology/chipsmith",
-    "cosmic-manager": "github:HeitorAugustoLN/cosmic-manager",
     "darkmingo-cockatrice-theme": "github:mingomongo/DarkMingo-Theme-for-Cockatrice",
     "defenestrate": "github:cramt/defenestrate",
     "delta-nix": "github:cramt/delta-nix",
@@ -94,15 +93,6 @@
     "rev": "4040ac383a9a5ee6dd3f2e27f0d98f43e61d8b7f",
     "narHash": "sha256-4qtD0j+GtNE/rrN/KyrCax8xW8pnZg3v/OKnoRwuqzg=",
     "lastModified": 1795039423,
-    "public": true
-  },
-  "cosmic-manager": {
-    "type": "github",
-    "owner": "HeitorAugustoLN",
-    "repo": "cosmic-manager",
-    "rev": "f7e32c4b314f8c3a1a23cfdac65132c0ab87d80c",
-    "narHash": "sha256-1dHqiMHuMHvuru0f9ybyW+3XJHb7P8cz4k4GPa1YYyY=",
-    "lastModified": 1791070782,
     "public": true
   },
   "darkmingo-cockatrice-theme": {

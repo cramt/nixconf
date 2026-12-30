@@ -161,7 +161,7 @@ in {
   # Keep every GPU crash dump. On a hang amdgpu leaves its state in a root-only devcoredump that
   # goes once read or after a while, and PengVIn's own grab of it needs a sudo password it doesn't
   # have. These are for the RDNA3 gfx ring timeouts under PengVIn (Illegal opcode, MES RESET
-  # failing, MODE1 reset, VRAM lost) that take cosmic-comp down with the game.
+  # failing, MODE1 reset, VRAM lost) that take the compositor down with the game.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="devcoredump", TAG+="systemd", ENV{SYSTEMD_WANTS}+="devcoredump-save@%k.service"
   '';
@@ -312,7 +312,6 @@ in {
   services.xserver.enable = true;
 
   services.displayManager.gdm.enable = true;
-  services.desktopManager.cosmic.enable = true;
 
   # Configure keymap in X11
   services.xserver = {

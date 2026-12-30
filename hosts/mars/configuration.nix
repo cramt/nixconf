@@ -61,6 +61,7 @@
     bundles.general.stylixAsset = ../../media/artemis2_1.jpg;
     bundles.graphical.enable = true;
     niri.enable = true;
+    tezzeret.enable = true;
     bundles.users.enable = true;
     # `tri` for the day job: mars builds at home and the build pool helps,
     # but a laptop that roams stays out of the pool itself (no `builder` in
@@ -110,7 +111,6 @@
   services.xserver.enable = true;
 
   services.displayManager.gdm.enable = true;
-  services.desktopManager.cosmic.enable = true;
 
   # Configure keymap in X11
   services.xserver = {

@@ -80,11 +80,6 @@ in {
   # windows float, title bars and all. defenestrate's defaults leave Super+Y
   # off, as the Linux side does.
   cosmic.shortcuts."Super+y" = "ToggleTiling";
-  # The pointer speed converts for Windows at the scale COSMIC runs the
-  # monitor at. That's cosmic-comp's runtime state
-  # (~/.local/state/cosmic-comp/outputs.ron, 1.0 on 2026-11-26), not
-  # declared anywhere in nixconf; change both together.
-  displayScale = 1.0;
   # disk stays at the default, setup's interactive picker, for the USB ISO.
   # Its DiskID numbering isn't stable across boots, so wiping one by number
   # could hit the Linux SSD. build.install doesn't have that problem: the image

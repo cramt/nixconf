@@ -27,7 +27,8 @@
   # after the shell has started; so the line waits for this logon's copies
   # (linux-files.txt, written after them, newer than the boot), not the
   # last boot's, which once ran a stale script on a stale plan.
-  testPlan = self.nixosConfigurations.saturn.config.home-manager.users.cramt.myHomeManager.claude-code.windows.testPlan;
+  saturnHome = self.nixosConfigurations.saturn.config.home-manager.users.cramt.myHomeManager;
+  testPlan = saturnHome.claude-code.windows.testPlan;
   claudeAutostart = lib.concatStrings [
     "powershell.exe -NoExit -NoProfile -ExecutionPolicy Bypass -Command \""
     "$f = Join-Path $env:LOCALAPPDATA 'defenestrate/linux-files.txt'; $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime; "
@@ -76,9 +77,11 @@ in {
     {wsl.linux.mounts = linuxMounts;}
     # Light or dark like the Linux side, from its one stylix declaration.
     {cosmic.mode.is_dark = self.nixosConfigurations.saturn.config.stylix.polarity != "light";}
-    # Pointer speed and key repeat from the attrset cosmic-comp's config is
-    # made of (modules/hm-features/cosmic.nix); defenestrate converts them.
-    {cosmic.compositor = self.nixosConfigurations.saturn.config.home-manager.users.cramt.myHomeManager.cosmic.input;}
+    # Pointer speed and key repeat from the one declaration tezzeret's config
+    # reads too (myHomeManager.input, modules/hm-base/default-hm.nix);
+    # defenestrate converts them, at the scale Linux runs the monitor at.
+    {cosmic.compositor = saturnHome.input;}
+    {displayScale = (builtins.head saturnHome.monitors).scale;}
     {autostart = lib.optional (testPlan != null) claudeAutostart;}
     {registry.software."Policies\\Mozilla\\Firefox" = firefoxPolicies;}
     # Windows' Firefox rides along across reflashes (flash keeps it in

@@ -62,6 +62,8 @@
 
     config = lib.mkIf cfg.enable {
       services.displayManager.sessionPackages = [ entry ];
+      # The daily session, preselected in GDM wherever tezzeret is installed.
+      services.displayManager.defaultSession = lib.mkDefault "tezzeret";
       environment.systemPackages = [ tezzeret river ];
 
       systemd.user.targets = {
@@ -83,7 +85,7 @@
         };
       };
 
-      # COSMIC and niri each bring their own.
+      # niri brings its own.
       systemd.user.services.tezzeret-polkit-agent = {
         description = "Polkit agent for the Tezzeret session";
         wantedBy = [ "tezzeret-session.target" ];

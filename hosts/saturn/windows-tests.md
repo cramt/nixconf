@@ -253,9 +253,10 @@ says it updated or flashed for it.
     both). Only on a reflashed install; on an existing one, note it as not
     checked.
 
-## Pointer speed and key repeat from COSMIC's (an update or a reflash)
+## Pointer speed and key repeat from Linux's (an update or a reflash)
 
-defenestrate now converts cosmic-comp's `input_default` (libinput flat,
+defenestrate now converts nixconf's `myHomeManager.input` (cosmic-comp's
+`input_default` shape: libinput flat,
 speed 0.6042271248762552, so 1.6042x) and xkb repeat into the user's
 registry, at install and, through the boot queue (below), on
 `dfnstrate update`. If neither has happened since, the old hand-picked

@@ -8,7 +8,6 @@
   in {
     imports = [
       inputs.nvf.homeModules.default
-      inputs.cosmic-manager.homeManagerModules.cosmic-manager
       inputs.zen-browser.homeModules.beta
       inputs.nixcord.homeModules.nixcord
       inputs.hyprshell.homeModules.hyprshell
@@ -75,6 +74,10 @@
                 refresh_rate = lib.mkOption { type = lib.types.nullOr types_float; default = null; };
                 port = lib.mkOption { type = lib.types.str; };
                 name = lib.mkOption { type = lib.types.str; };
+                # Declared rather than left to the compositor's own state, so
+                # saturn's Windows (modules/flake/windows.nix) converts the
+                # pointer speed at the scale Linux actually runs.
+                scale = lib.mkOption { type = types_float; default = 1.0; };
                 pos = lib.mkOption {
                   type = lib.types.submodule {
                     options = {
@@ -94,6 +97,34 @@
               };
             }
           );
+        };
+        # Pointer and key repeat, the one definition tezzeret's config
+        # (modules/hm-features/tezzeret.nix) and saturn's Windows
+        # (defenestrate's cosmic.compositor, modules/flake/windows.nix) both
+        # derive from. Under cosmic-comp's names because that's what
+        # defenestrate's schema takes.
+        options.myHomeManager.input = {
+          input_default = {
+            state = lib.mkOption {
+              type = lib.types.enum [ "Enabled" "Disabled" ];
+              default = "Enabled";
+            };
+            acceleration = {
+              profile = lib.mkOption {
+                type = lib.types.enum [ "Flat" "Adaptive" ];
+                default = "Flat";
+              };
+              speed = lib.mkOption {
+                type = types_float;
+                default = 0.6042271248762552;
+                description = "libinput's pointer speed, -1 to 1.";
+              };
+            };
+          };
+          xkb_config = {
+            repeat_delay = lib.mkOption { type = lib.types.ints.positive; default = 600; };
+            repeat_rate = lib.mkOption { type = lib.types.ints.positive; default = 25; };
+          };
         };
       }
     ];

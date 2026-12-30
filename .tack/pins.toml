@@ -223,11 +223,6 @@ group = "tooling"
 url = "github:H3rmt/hyprshell"
 group = "desktop"
 
-[inputs.cosmic-manager]
-url = "github:HeitorAugustoLN/cosmic-manager"
-group = "desktop"
-follows = { home-manager = "home-manager" }
-
 [inputs.home-manager]
 url = "github:nix-community/home-manager"
 group = "core"

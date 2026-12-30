@@ -1,10 +1,11 @@
-# Tezzeret (COSMIC's tiling on river), the user side: its config, with the same
-# gaps, focus rules, mouse and shortcuts as modules/hm-features/cosmic.nix, plus
-# what COSMIC does itself and river doesn't (output modes, wallpaper, volume
-# keys, screenshots). The session is modules/desktop/tezzeret.nix.
+# Tezzeret (COSMIC's tiling on river), the user side: its config (gaps, focus
+# rules, mouse and shortcuts), plus what river leaves to someone else (output
+# modes, wallpaper, volume keys, screenshots). The session, GDM's default, is
+# modules/desktop/tezzeret.nix.
 #
 # The shell is tezzeret's own (shell/ in its repo, drawn with Amane), laid out
-# like our noctalia (modules/hm-features/noctalia.nix), which COSMIC and niri keep.
+# like our noctalia (modules/hm-features/noctalia.nix), which niri keeps. It
+# owns notifications here too.
 { inputs, ... }: {
   hmModules.features.tezzeret = { config, lib, pkgs, ... }: let
     cfg = config.myHomeManager;
@@ -12,8 +13,8 @@
     inherit (inputs.tezzeret.packages.${pkgs.stdenv.hostPlatform.system}) tezzeret tezzeret-shell;
 
     msg = command: "spawn ${lib.getExe tezzeret-shell} msg ${command}";
-    pointer = cfg.cosmic.input.input_default.acceleration;
-    keyboard = cfg.cosmic.input.xkb_config;
+    pointer = cfg.input.input_default.acceleration;
+    keyboard = cfg.input.xkb_config;
 
     settings = {
       # Runs once tezzeret has bound river's globals. Before that river closes
@@ -168,6 +169,7 @@
                 mode = "${toString m.res.width}x${toString m.res.height}"
                   + lib.optionalString (m.refresh_rate != null) "@${toString m.refresh_rate}Hz";
                 position = "${toString m.pos.x},${toString m.pos.y}";
+                inherit (m) scale;
                 transform = if m.transform == 0 then "normal" else toString m.transform;
               }) cfg.monitors;
             };

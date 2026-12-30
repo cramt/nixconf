@@ -6,9 +6,9 @@ My personal NixOS configuration, managing a fleet of machines using [flake-parts
 
 | Host | Type | Description |
 |------|------|-------------|
-| `saturn` | Desktop | AMD gaming PC with Wayland/COSMIC, Secure Boot (lanzaboote) |
+| `saturn` | Desktop | AMD gaming PC with Wayland/tezzeret (river), Secure Boot (lanzaboote) |
 | `luna` | Server | Home server with NAS, game servers, Caddy, fleet Prometheus |
-| `mars` | Desktop | Secondary desktop, AMD gaming PC with COSMIC |
+| `mars` | Desktop | Secondary desktop, AMD gaming PC with tezzeret (river) |
 | `ganymede` | Laptop | TV box: boots straight into [emrakul](https://github.com/cramt/emrakul) with Firefox (YouTube's TV UI, Nebula) and Chromium (Jellyfin) web apps, always-on (lid-close ignored) |
 | `callisto` | Laptop | Headless build pool member and T3 Code server (i7-6700HQ, 16G), always-on (lid-close ignored) |
 | `eros` | SBC | Raspberry Pi (aarch64), SD card image |

@@ -287,13 +287,6 @@
         img = inputs.self.packages.${system}.venus-img;
         bake = bakeOpnixToken;
       });
-
-      # Overlay patches and from-source GPU builds Hydra never caches, pulled
-      # from saturn's package set for the same reason as localPackages.
-      inherit
-        (saturnPkgs)
-        cosmic-comp
-        ;
     }
     // localPackages saturnPkgs (p: lib.meta.availableOn saturnPkgs.stdenv.hostPlatform p)
     )
