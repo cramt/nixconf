@@ -21,6 +21,10 @@
     helium.enable = true;
     helix.enable = true;
     agentsview.enable = true;
+    tanstack-source = {
+      enable = true;
+      agentListen = true;
+    };
     nit.enable = true;
     hyperbox = {
       enable = true;
