@@ -8,7 +8,6 @@
     imports = [
       inputs.home-manager.nixosModules.home-manager
       inputs.stylix.nixosModules.stylix
-      inputs.foundryvtt.nixosModules.foundryvtt
       inputs.nixarr.nixosModules.default
       inputs.jellarr.nixosModules.default
       inputs.quadlet-nix.nixosModules.quadlet
@@ -37,16 +36,6 @@
       # never mentioned containers. Nothing in this repo uses quadlet today, so
       # off unless a host asks; mkDefault keeps that a one-liner.
       virtualisation.quadlet.enable = lib.mkDefault false;
-      # The cosmic module turns on switcheroo-control (mkDefault), and COSMIC then
-      # launches every app with the "default GPU" env it reports
-      # (DRI_PRIME=pci-...) even on single-GPU boxes. Under DRI_PRIME Zen's
-      # WebRender gets an llvmpipe context, rejects it (wr_window_new:
-      # SoftwareRasterizer) and runs software WebRender: laggy, every frame
-      # CPU-rasterized. Hit on saturn and mars. No host has two GPUs it switches
-      # between from a COSMIC session, so off fleet-wide; a hybrid host that
-      # wants it sets it back (plain assignment beats this mkOverride 900).
-      # Same single-GPU DRI_PRIME misfire: https://github.com/PrismLauncher/PrismLauncher/pull/5760
-      services.switcherooControl.enable = lib.mkOverride 900 false;
       # nixpkgs' resolvconf.conf try-restarts nscd on every resolv.conf write to
       # flush glibc nscd's hosts cache. nsncd caches nothing, so all that does is
       # bounce it: a switch that restarts tailscaled rewrites resolv.conf 5+ times
@@ -164,18 +153,14 @@
         # back to building from source on any host where the system-level
         # substituters list below doesn't already cover them.
         accept-flake-config = true;
-        # Cachix GCs NARs when cramt fills up, and CI re-pushes them under a
-        # new nar/<uuid> URL. The default 30-day cache keeps the daemon on the
-        # old, now-404 URL, so a build that should be fully cached rebuilds or
-        # crashes the daemon instead (deploy 2026-10-13, flash-venus 2026-11-07).
-        # One hour still covers back-to-back deploys.
+        # A cache that collects a NAR and gets it pushed again serves it under a
+        # new URL. The default 30-day cache keeps the daemon on the old, now-404
+        # one, so a build that should be fully cached rebuilds or crashes the
+        # daemon instead (cachix did this: deploy 2026-10-13, flash-venus
+        # 2026-11-07). One hour still covers back-to-back deploys.
         narinfo-cache-positive-ttl = 3600;
         trusted-users = ["cramt" "root"];
         substituters = [
-          # Read-only leftover: CI stopped pushing on 2026-12-28 (44 GiB on a
-          # 5 GiB free plan). Goes once my-nixpkgs' CI pushes to hestia and
-          # luna serves a whole host closure (CLAUDE.md, Binary cache).
-          "https://cramt.cachix.org"
           "https://nvf.cachix.org"
           "https://nixos-raspberrypi.cachix.org"
           # The CUDA team's Hydra: cache.nixos.org builds no unfree CUDA.
@@ -184,7 +169,6 @@
           "https://cache.nixos-cuda.org"
         ];
         trusted-public-keys = [
-          "cramt.cachix.org-1:F7DlWw50o0gCn5TxMuep2PPku+7L9dxTIarTnPaNvls="
           "nvf.cachix.org-1:GMQWiUhZ6ux9D5CvFFMwnc2nFrUHTeGaXRlVBXo+naI="
           "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
           "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="

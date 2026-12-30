@@ -127,7 +127,7 @@ Cloudflare (DNS, email routing, workers) is Nix in `infra/`, rendered by terrani
 
 ## Machine & Host Facts
 
-- `saturn` — Alex's desktop (COSMIC daily driver, niri secondary). Home machine; work happens on a separate laptop.
+- `saturn` — Alex's desktop (tezzeret on river daily driver, the default session; niri secondary). No COSMIC anywhere in the fleet since 2026-12-30. Home machine; work happens on a separate laptop.
 - `luna` — home server, 192.168.178.24. `ganymede` — 192.168.178.47. `eros` — 2GB RPi4 TV kiosk. `mars` — secondary desktop.
 - Fleet hostnames resolve over the router's DNS, so `just deploy` addresses hosts by name, not IP.
 - Daily browser is Zen. Firefox, Thunderbird, and Heroic are installed but unused.

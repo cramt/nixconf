@@ -3,7 +3,6 @@
     "arcanix": "github:cramt/arcanix",
     "base16": "github:SenchoPens/base16.nix",
     "chipsmith": "github:A-H-Technology/chipsmith",
-    "cosmic-manager": "github:HeitorAugustoLN/cosmic-manager",
     "darkmingo-cockatrice-theme": "github:mingomongo/DarkMingo-Theme-for-Cockatrice",
     "defenestrate": "github:cramt/defenestrate",
     "delta-nix": "github:cramt/delta-nix",
@@ -13,7 +12,6 @@
     "felix": "github:cramt/felix",
     "fenix": "github:nix-community/fenix",
     "flake-parts": "github:hercules-ci/flake-parts",
-    "foundryvtt": "github:nix-foundryvtt/nix-foundryvtt",
     "gnome-shell": "github:GNOME/gnome-shell/51.2",
     "helium-browser": "github:schembriaiden/helium-browser-nix-flake",
     "hestia": "github:cramt/hestia-beta",
@@ -32,7 +30,7 @@
     "nix-colors": "github:misterio77/nix-colors",
     "nix-games": "github:cramt/nix-games",
     "nix-grpc-store": "github:Mic92/nix-grpc-store",
-    "nix-index-database": "github:Mic92/nix-index-database",
+    "nix-index-database": "github:nix-community/nix-index-database",
     "nix-src": "github:DeterminateSystems/nix-src",
     "nixarr": "github:nix-media-server/nixarr",
     "nixcord": "github:4evy/nixcord",
@@ -40,7 +38,7 @@
     "nixos-raspberrypi": "github:nvmd/nixos-raspberrypi/nixos-unstable",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
     "nixpkgs-stable": "github:nixos/nixpkgs/nixos-26.05",
-    "noctalia-shell": "github:noctalia-dev/noctalia-shell",
+    "noctalia-shell": "github:noctalia-dev/noctalia",
     "nur": "github:nix-community/NUR",
     "nvf": "github:notashelf/nvf",
     "probe-rs-rules": "github:jneem/probe-rs-rules",
@@ -95,15 +93,6 @@
     "rev": "4040ac383a9a5ee6dd3f2e27f0d98f43e61d8b7f",
     "narHash": "sha256-4qtD0j+GtNE/rrN/KyrCax8xW8pnZg3v/OKnoRwuqzg=",
     "lastModified": 1795039423,
-    "public": true
-  },
-  "cosmic-manager": {
-    "type": "github",
-    "owner": "HeitorAugustoLN",
-    "repo": "cosmic-manager",
-    "rev": "f7e32c4b314f8c3a1a23cfdac65132c0ab87d80c",
-    "narHash": "sha256-1dHqiMHuMHvuru0f9ybyW+3XJHb7P8cz4k4GPa1YYyY=",
-    "lastModified": 1791070782,
     "public": true
   },
   "darkmingo-cockatrice-theme": {
@@ -205,15 +194,6 @@
     "rev": "cd489559845d81f673a12885576016c65cbe9363",
     "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
     "lastModified": 1794427683
-  },
-  "foundryvtt": {
-    "type": "github",
-    "owner": "nix-foundryvtt",
-    "repo": "nix-foundryvtt",
-    "rev": "5abd0cfa0cdc93e69367ba6184f934bc1e42034b",
-    "narHash": "sha256-/uA4L0U03sQkWtnmKgBGnmXWO8NCYjbMsYbglzdSztU=",
-    "lastModified": 1796133861,
-    "public": true
   },
   "gnome-shell": {
     "type": "github",
@@ -344,9 +324,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "my-nixpkgs",
-    "rev": "ab8bfdda381fbc84646c2dcc23619a4fef07b7b6",
-    "narHash": "sha256-6V74cC/BnGe3s3B/ec+yY4gB4atTXe90wShmC5tVfbk=",
-    "lastModified": 1798574221,
+    "rev": "871587afe2cb783e92be2c1623b577326a6d4d84",
+    "narHash": "sha256-bBOaXHWJC6X2gKbW/DpFMCM4sreRD4JkCW1HXY4VOEs=",
+    "lastModified": 1798599753,
     "public": true
   },
   "niri-flake": {
@@ -387,11 +367,11 @@
   },
   "nix-index-database": {
     "type": "github",
-    "owner": "Mic92",
+    "owner": "nix-community",
     "repo": "nix-index-database",
-    "rev": "8b44a868d76dad6f757029e918541b3803a3539d",
-    "narHash": "sha256-HD+gzu9E9NDrh3T5CaZiCwP5JRKhu3PpNLgGcw9EtDk=",
-    "lastModified": 1796554698,
+    "rev": "ba314c10f17fbbf1c07e3138c057b65af9d373cb",
+    "narHash": "sha256-m4/Px/hEb88eB3JI6fzZzzCkZIYVeFSjzyUIBO4HjLU=",
+    "lastModified": 1798363846,
     "public": true
   },
   "nix-src": {
@@ -485,10 +465,10 @@
   "noctalia-shell": {
     "type": "github",
     "owner": "noctalia-dev",
-    "repo": "noctalia-shell",
-    "rev": "3de8094d7c4f661f37e621e64280766887f91d39",
-    "narHash": "sha256-RBthKsVMFYaEIMI8bhb+If8xn/yqwkOYuZlzLiy2Dxw=",
-    "lastModified": 1796861576,
+    "repo": "noctalia",
+    "rev": "1da7c408fbd34a815b65dc43bbe3d7e399c6338e",
+    "narHash": "sha256-HdhyYSxLeT6eNTXZYVec0yK1mMUg0WnhlzJ4uCCqTj8=",
+    "lastModified": 1798462309,
     "public": true
   },
   "nur": {

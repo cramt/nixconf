@@ -6,6 +6,7 @@
   ...
 }: let
   t3UserdataSsd = "/home/cramt/.local/state/t3code-userdata";
+  homeCachesOnPool = [".gradle" ".cargo" ".local/share/pnpm" ".cache/pnpm"];
 in {
   imports = [
     inputs.disko.nixosModules.default
@@ -83,7 +84,22 @@ in {
   # the migration copied the DB in: activating over a live server would split
   # its writes from what the next start reads, and mounting an empty dir would
   # boot a blank install. Migration: `t3code-userdata-to-ssd`.
-  systemd.mounts = [
+  # Package caches that only need bulk, not latency, live on /pool like
+  # ~/.t3. They were ~13G of the SSD that /nix/store has to share. pnpm's
+  # store also has to sit on the same filesystem as the projects (in
+  # /pool/dev) to hardlink into node_modules instead of copying. Each mounts
+  # only once its copy exists (`luna-home-caches-to-pool`), since mounting an
+  # empty dir over a full one hides it.
+  systemd.mounts = map (dir: {
+    what = "/pool/home-caches/${dir}";
+    where = "/home/cramt/${dir}";
+    type = "none";
+    options = "bind";
+    after = ["pool.mount"];
+    requires = ["pool.mount"];
+    wantedBy = ["local-fs.target"];
+    unitConfig.ConditionPathExists = "/pool/home-caches/${dir}/.migrated";
+  }) homeCachesOnPool ++ [
     {
       what = t3UserdataSsd;
       where = "/home/cramt/.t3/userdata";
@@ -97,6 +113,24 @@ in {
   ];
   environment.systemPackages = [
     pkgs.ghostty.terminfo
+    # Copies each of homeCachesOnPool to /pool/home-caches and marks it, so
+    # its bind mount starts. Run once as root, then `systemctl start local-fs.target`.
+    (pkgs.writeShellApplication {
+      name = "luna-home-caches-to-pool";
+      runtimeInputs = [pkgs.rsync pkgs.coreutils];
+      text = ''
+        for dir in ${lib.escapeShellArgs homeCachesOnPool}; do
+          src=/home/cramt/$dir dst=/pool/home-caches/$dir
+          [ -e "$dst/.migrated" ] && continue
+          mkdir -p "$dst" "$src"
+          rsync -aHX --delete "$src/" "$dst/"
+          # The SSD copy would sit hidden under the mount, still taking space.
+          find "$src" -mindepth 1 -delete
+          chown cramt:users "$dst"
+          touch "$dst/.migrated"
+        done
+      '';
+    })
     (pkgs.writeShellApplication {
       name = "t3code-userdata-to-ssd";
       runtimeInputs = [pkgs.coreutils pkgs.rsync pkgs.util-linux pkgs.systemd];
@@ -228,10 +262,6 @@ in {
       whisper.subtitles.enable = true;
       # Text-to-speech on the same card: T3 Code's spoken replies and calls.
       kokoro.enable = true;
-      foundryvtt = {
-        enable = false;
-        dataVolume = "/pool/configs/foundryvtt_a";
-      };
       postgres = {
         dataDir = "/pool/pgsql";
       };

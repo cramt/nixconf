@@ -13,7 +13,7 @@ in {
     # hidden until the pointer reaches the top edge (or the omnibox takes focus), then
     # slides in over the page instead of pushing it down. Helium's own frame
     # (custom_chrome_frame) because zen mode fades its min/max/close out with the
-    # toolbar; the system title bar would bring back a header bar on COSMIC.
+    # toolbar; the system title bar would bring back a header bar.
     # Only on a cold start: a running Helium holds its prefs in memory and writes them
     # all back on exit, over anything written in the meantime. Collapsed state and width
     # stay the browser's.

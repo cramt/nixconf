@@ -161,7 +161,7 @@ in {
   # Keep every GPU crash dump. On a hang amdgpu leaves its state in a root-only devcoredump that
   # goes once read or after a while, and PengVIn's own grab of it needs a sudo password it doesn't
   # have. These are for the RDNA3 gfx ring timeouts under PengVIn (Illegal opcode, MES RESET
-  # failing, MODE1 reset, VRAM lost) that take cosmic-comp down with the game.
+  # failing, MODE1 reset, VRAM lost) that take the compositor down with the game.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="devcoredump", TAG+="systemd", ENV{SYSTEMD_WANTS}+="devcoredump-save@%k.service"
   '';
@@ -271,10 +271,6 @@ in {
         staticFileVolumes = {};
         domain = "localhost";
       };
-      foundryvtt = {
-        enable = false;
-        dataVolume = "/mnt/amirani/configs/foundryvtt_a";
-      };
     };
   };
 
@@ -286,6 +282,13 @@ in {
   networking.networkmanager.enable = true;
   myNixOS.ingress-shaping.enable = true;
   myNixOS.local-dns.enable = true;
+  # Its own hestia daemons (~0.9 GB RSS each at peak) so the cache survives
+  # luna being off. aarch64 too: binfmt builds for it here.
+  myNixOS.services.hestia-cache.source = {
+    x86_64-linux = "local";
+    aarch64-linux = "local";
+  };
+
   myNixOS.services.network-probes.enable = true;
 
   # The T3 Code server's own settings (myNixOS.services.t3code is the fleet
@@ -309,7 +312,6 @@ in {
   services.xserver.enable = true;
 
   services.displayManager.gdm.enable = true;
-  services.desktopManager.cosmic.enable = true;
 
   # Configure keymap in X11
   services.xserver = {

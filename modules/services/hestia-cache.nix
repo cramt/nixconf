@@ -1,15 +1,21 @@
 # The fleet binary cache. CI's build legs push everything they build to
-# ghcr.io through hestia (.github/workflows/build.yml), and luna runs hestia's
-# substituter daemon against that registry for every other host. hestia only
-# serves through a local HTTP daemon, never to Nix directly, hence luna.
+# ghcr.io through hestia (.github/workflows/build.yml), and hosts substitute
+# from it through hestia's read-only daemon. hestia only serves through a
+# local HTTP daemon, never to Nix directly.
 #
-# The server is whichever host site.hestia.host names, so there is no second
-# switch that could disagree with where the clients point.
+# Per CI runner system, a host either reads luna's daemon over the tailnet or
+# runs its own on localhost straight from ghcr (`source.<system>`). One enum
+# per system, so a host can't do both for the same one. Most hosts read luna:
+# the daemon peaked at ~878 MB RSS there, which eros/mercury/venus can't
+# spare. The big machines opt into their own so that luna being off (as it was
+# overnight on 2026-12-28) doesn't take their cache with it. The server, whichever
+# host site.hestia.host names, can only be "local", and is the one that
+# listens beyond localhost.
 #
 # Unsigned narinfos, so `trusted=true`: only this repo's workflows can push
 # to the package (fork PRs get read-only tokens), the same people a cachix
-# token trusted. The tailnet carries it, and tailscale0 is the only interface
-# the ports are open on.
+# token trusted. The tailnet carries luna's, and tailscale0 is the only
+# interface its ports are open on.
 {inputs, ...}: let
   site = import ../../myLib/site.nix;
   h = site.hestia;
@@ -22,8 +28,9 @@ in {
   }: let
     cfg = config.myNixOS.services.hestia-cache;
     isServer = config.networking.hostName == h.host;
-    address =
-      if isServer
+    localPorts = lib.filterAttrs (system: _: cfg.source.${system} == "local") h.ports;
+    address = system:
+      if cfg.source.${system} == "local"
       then "127.0.0.1"
       else "${h.host}.${site.tailnet_domain}";
     listen =
@@ -32,9 +39,30 @@ in {
       else "127.0.0.1";
     hestia = inputs.hestia.packages.${pkgs.stdenv.hostPlatform.system}.default;
   in {
-    options.myNixOS.services.hestia-cache.enable =
-      lib.mkEnableOption "myNixOS.services.hestia-cache"
-      // {default = true;};
+    options.myNixOS.services.hestia-cache = {
+      enable =
+        lib.mkEnableOption "myNixOS.services.hestia-cache"
+        // {default = true;};
+
+      source = lib.mapAttrs (system: _:
+        lib.mkOption {
+          type = lib.types.enum (
+            if isServer
+            then ["local"]
+            else [h.host "local"]
+          );
+          default =
+            if isServer
+            then "local"
+            else h.host;
+          description = ''
+            Where this host's ${system} substitutions come from: ${h.host}'s daemon
+            over the tailnet, or a daemon of its own on localhost reading ghcr
+            directly (~0.9 GB RSS at peak).
+          '';
+        })
+      h.ports;
+    };
 
     config = lib.mkIf cfg.enable (lib.mkMerge [
       {
@@ -43,13 +71,13 @@ in {
         # here in one cheap lookup.
         nix.settings.substituters =
           lib.mapAttrsToList
-          (_: port: "http://${address}:${toString port}?trusted=true&priority=30")
+          (system: port: "http://${address system}:${toString port}?trusted=true&priority=30")
           h.ports;
       }
 
-      (lib.mkIf isServer {
+      (lib.mkIf (localPorts != {}) {
         port-selector.set-ports =
-          lib.mapAttrs' (system: port: lib.nameValuePair (toString port) "hestia-${system}") h.ports;
+          lib.mapAttrs' (system: port: lib.nameValuePair (toString port) "hestia-${system}") localPorts;
 
         systemd.services =
           lib.mapAttrs' (system: port:
@@ -84,7 +112,7 @@ in {
                 RuntimeDirectory = "hestia-${system}";
               };
             })
-          h.ports;
+          localPorts;
       })
     ]);
   };

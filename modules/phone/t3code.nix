@@ -13,7 +13,7 @@
 #
 # The APK is built from source on x86_64 (its Android SDK and NDK only run
 # there), so it comes from that package set; the APK itself is arm64 and the
-# phone downloads it from cachix. It's debug-signed under the official app's
+# phone downloads it from luna's hestia. It's debug-signed under the official app's
 # package name, so the official app had to be uninstalled first.
 { ... }:
 {

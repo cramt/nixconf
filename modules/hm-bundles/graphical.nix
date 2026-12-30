@@ -6,13 +6,12 @@
         wl-clipboard brightnessctl pavucontrol adwaita-qt t3code-desktop fluxer
       ];
       xdg.enable = true;
-      # Keep the Orca screen reader off declaratively. COSMIC/GDM pull in the
+      # Keep the Orca screen reader off declaratively. GDM pulls in the
       # a11y stack, and Super+Alt+S can toggle it on by accident; without this
       # the toggle persists as runtime-only dconf state.
       dconf.settings."org/gnome/desktop/a11y/applications".screen-reader-enabled = false;
       myHomeManager = {
         ghostty.enable = true;
-        cosmic.enable = true;
         mako.enable = true;
         discord-phoenix.enable = true;
         zed.enable = true;

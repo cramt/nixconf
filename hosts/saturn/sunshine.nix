@@ -18,11 +18,12 @@
   # strip letterboxed into 16:9, the game a window somewhere in the middle of
   # it. Nobody's at the desk mid-stream, so a pillarboxed monitor costs
   # nothing. The mode in use beforehand is saved on `do` and put back on
-  # `undo`, in whichever session is running: COSMIC day to day, niri now and
-  # then.
+  # `undo`, in whichever session is running: tezzeret (river) day to day,
+  # niri now and then. kanshi doesn't fight the change: it only reapplies its
+  # profile when the set of outputs changes, not their modes.
   display = pkgs.writeShellApplication {
     name = "sunshine-stream-display";
-    runtimeInputs = [pkgs.coreutils pkgs.gnugrep pkgs.jq pkgs.cosmic-randr config.programs.niri.package];
+    runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.wlr-randr config.programs.niri.package];
     text = ''
       saved="''${XDG_RUNTIME_DIR:?}/sunshine-display-mode"
 
@@ -33,21 +34,13 @@
         }
         set_mode() { niri msg output ${output} mode "$1"; }
       else
-        # `mode <w> <h> <mHz> current=#true` in cosmic-randr's KDL listing.
+        # river, through wlr-output-management. wlr-randr wants the refresh
+        # rounded to the mode's exact mHz, which its own JSON gives back.
         current() {
-          cosmic-randr list --kdl |
-            grep -E '^\s*mode [0-9]+ [0-9]+ [0-9]+ current=#true' |
-            head -n 1 |
-            { read -r _ w h r _; echo "''${w}x''${h}@$((r / 1000)).$(printf '%03d' $((r % 1000)))"; }
+          wlr-randr --json |
+            jq -r --arg o ${output} '.[] | select(.name == $o) | .modes[] | select(.current) | "\(.width)x\(.height)@\(.refresh)"'
         }
-        # COSMIC now and then answers a mode change with "configuration
-        # cancelled" (seen once in a row of them working), and a failed
-        # prep-cmd keeps the stream from starting at all.
-        set_mode() {
-          local w=''${1%%x*} rest=''${1#*x}
-          local args=(mode ${output} "$w" "''${rest%@*}" --refresh "''${rest#*@}")
-          cosmic-randr "''${args[@]}" || { sleep 1; cosmic-randr "''${args[@]}"; }
-        }
+        set_mode() { wlr-randr --output ${output} --mode "$1Hz"; }
       fi
 
       case "$1" in

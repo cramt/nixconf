@@ -223,17 +223,12 @@ group = "tooling"
 url = "github:H3rmt/hyprshell"
 group = "desktop"
 
-[inputs.cosmic-manager]
-url = "github:HeitorAugustoLN/cosmic-manager"
-group = "desktop"
-follows = { home-manager = "home-manager" }
-
 [inputs.home-manager]
 url = "github:nix-community/home-manager"
 group = "core"
 
 [inputs.nix-index-database]
-url = "github:Mic92/nix-index-database"
+url = "github:nix-community/nix-index-database"
 group = "core"
 
 [inputs.nix-colors]
@@ -284,10 +279,6 @@ type = "fetch"
 url = "github:notashelf/nvf"
 group = "desktop"
 
-[inputs.foundryvtt]
-url = "github:nix-foundryvtt/nix-foundryvtt"
-group = "services"
-
 [inputs.probe-rs-rules]
 url = "github:jneem/probe-rs-rules"
 group = "boards"
@@ -311,7 +302,7 @@ group = "desktop"
 exclude_follow = ["nixpkgs"]
 
 [inputs.noctalia-shell]
-url = "github:noctalia-dev/noctalia-shell"
+url = "github:noctalia-dev/noctalia"
 group = "desktop"
 
 # Own nixpkgs: eros builds from it (nixpkgs-rpi), cached by

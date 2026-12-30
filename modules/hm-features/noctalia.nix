@@ -3,14 +3,12 @@
 #
 # v5 is a native Wayland+OpenGL-ES rewrite (no longer quickshell). It is fed from
 # `pkgs.noctalia` (the flake overlay, see overlays/default.nix) — distinct from
-# nixpkgs' older quickshell-based `pkgs.noctalia-shell` (4.7.x). The v5 shell
-# avoids the quickshell layer-shell-over-IPC crash that cosmic-comp triggered on
-# multi-output setups.
+# nixpkgs' older quickshell-based `pkgs.noctalia-shell` (4.7.x).
 #
-# Compositor-agnostic: it only needs the wlr-layer-shell protocol, which niri,
-# cosmic-comp, Hyprland, sway, etc. all provide, so this feature is shared by
-# whatever compositor feature wants it (see modules/hm-features/niri.nix and
-# modules/hm-features/cosmic.nix, which set myHomeManager.noctalia.enable).
+# Compositor-agnostic: it only needs the wlr-layer-shell protocol, so this
+# feature is shared by whatever compositor feature wants it (today
+# modules/hm-features/niri.nix, which sets myHomeManager.noctalia.enable).
+# Tezzeret has its own shell and keeps noctalia off in its session.
 #
 # Keybinds are NOT defined here — they are compositor-specific. The shell drives
 # everything over `noctalia msg <command>`; wire keys to that from the compositor
@@ -44,10 +42,9 @@
       enable = lib.mkEnableOption "myHomeManager.noctalia";
 
       # Whether noctalia acts as the org.freedesktop.Notifications daemon. Set
-      # false to hand notifications to another shell (e.g. COSMIC's own daemon)
-      # and avoid both fighting over the D-Bus name. NOTE: config.toml is a
-      # single file shared by every wayland session, so this is global — turning
-      # it off also disables noctalia notifications under niri.
+      # false to hand notifications to another daemon and avoid both fighting
+      # over the D-Bus name. NOTE: config.toml is a single file shared by every
+      # wayland session, so this is global.
       notifications.enable = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -80,7 +77,7 @@
 
         # Run noctalia as the homeModule's own user service. It is anchored to the
         # wayland systemd target (graphical-session.target), so it comes up in ANY
-        # wayland session (niri or COSMIC), and it attaches X-Restart-Triggers on
+        # wayland session (tezzeret.nix opts its session out), and it attaches X-Restart-Triggers on
         # config.toml + the palettes, so `nh os switch` restarts the shell on any
         # config change — no manual restart.
         systemd.enable = true;
@@ -119,7 +116,7 @@
           dock.enabled = false;
 
           # enable_daemon = false stops noctalia from claiming the freedesktop
-          # notification name, so another daemon (e.g. COSMIC's) can own
+          # notification name, so another daemon can own
           # notifications without a D-Bus name fight. (background_opacity is set
           # by stylix's opacity.popups, not here.)
           notification = {
@@ -130,22 +127,11 @@
             position = "bottom_left";
           };
 
-          # swaybg (niri) / cosmic paint the stylix wallpaper; don't let noctalia
+          # swaybg paints the stylix wallpaper; don't let noctalia
           # show its bundled default. (stylix sets wallpaper.default.path, which
           # is harmless while enabled = false.)
           wallpaper.enabled = false;
         };
-      };
-
-      # On COSMIC, right-clicking any tray icon (Steam, Solaar, Sunshine) drops noctalia's
-      # Wayland connection when its menu popup gets repositioned to fit the
-      # late-arriving items. noctalia then exits 0, so the stock on-failure
-      # never brings it back. https://github.com/pop-os/cosmic-comp/issues/3150
-      # (related: #1815); drop this once a tray right-click on COSMIC leaves
-      # noctalia running.
-      systemd.user.services.noctalia.Service = {
-        Restart = lib.mkForce "always";
-        RestartSec = 1;
       };
     };
   };

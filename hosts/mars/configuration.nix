@@ -61,6 +61,7 @@
     bundles.general.stylixAsset = ../../media/artemis2_1.jpg;
     bundles.graphical.enable = true;
     niri.enable = true;
+    tezzeret.enable = true;
     bundles.users.enable = true;
     # `tri` for the day job: mars builds at home and the build pool helps,
     # but a laptop that roams stays out of the pool itself (no `builder` in
@@ -95,6 +96,13 @@
 
   networking.networkmanager.enable = true;
   myNixOS.local-dns.enable = true;
+  # Its own hestia daemons (~0.9 GB RSS each at peak) so the cache survives
+  # luna being off. aarch64 too: binfmt builds for it here.
+  myNixOS.services.hestia-cache.source = {
+    x86_64-linux = "local";
+    aarch64-linux = "local";
+  };
+
   myNixOS.services.network-probes.enable = true;
   # NetworkManager pulls ModemManager in by default; there is no modem here.
   networking.modemmanager.enable = false;
@@ -103,7 +111,6 @@
   services.xserver.enable = true;
 
   services.displayManager.gdm.enable = true;
-  services.desktopManager.cosmic.enable = true;
 
   # Configure keymap in X11
   services.xserver = {

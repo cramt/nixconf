@@ -28,7 +28,6 @@
         package = null;
         withUWSM = true;
       };
-      services.displayManager.defaultSession = "COSMIC";
 
       home-manager = {
         extraSpecialArgs = {

@@ -9,7 +9,7 @@ The recurring post-update breakage workflow.
 
 ## Ground rules
 
-- Respect the Build Policy in AGENTS.md: small stuff builds locally on saturn, chunky/aarch64 goes through CI + cachix, NEVER build or eval on eros, `--cores 1` if Alex is gaming.
+- Respect the Build Policy in AGENTS.md: small stuff builds locally on saturn, chunky/aarch64 goes through CI + the hestia cache, NEVER build or eval on eros, `--cores 1` if Alex is gaming.
 - Build only. Never `nh os switch` or activate anything — Alex switches herself. When the fix is ready, wl-copy the switch command.
 - "CI is failing" unqualified = the saturn toplevel.
 - Flakes only see git-tracked files — `git add` new files before building.
