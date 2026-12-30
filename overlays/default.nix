@@ -227,6 +227,23 @@ inputs: [
       });
     })
 
+  # The armv7l clang's compiler-rt-libc is cross-built with gcc, and LLVM 23's
+  # new hand-written arm/divdf3.S (https://github.com/llvm/llvm-project/pull/179923)
+  # doesn't assemble with GNU as ("syntax error -- `ldr r6,=(.L_reciptbl-0x80)-...").
+  # COMPILER_RT_ARM_OPTIMIZED_FP=OFF builds the generic C routines instead.
+  # venus' systemd needs that clang through rust-bindgen. Nothing filed
+  # upstream as of 2026-12-30; drop once compiler-rt-libc cross-builds for
+  # armv7l without it. Felix's private nixpkgs doesn't get our overlays, so
+  # it pins LLVM 22 instead (above).
+  (final: prev:
+    prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isAarch32 && !prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform) {
+      llvmPackages_23 = prev.llvmPackages_23.overrideScope (_: p: {
+        compiler-rt-libc = p.compiler-rt-libc.overrideAttrs (old: {
+          cmakeFlags = (old.cmakeFlags or []) ++ ["-DCOMPILER_RT_ARM_OPTIMIZED_FP=OFF"];
+        });
+      });
+    })
+
   (final: prev: {
     docker = prev.docker.override {
       buildxSupport = true;
