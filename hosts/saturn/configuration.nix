@@ -271,10 +271,6 @@ in {
         staticFileVolumes = {};
         domain = "localhost";
       };
-      foundryvtt = {
-        enable = false;
-        dataVolume = "/mnt/amirani/configs/foundryvtt_a";
-      };
     };
   };
 

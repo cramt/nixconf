@@ -284,10 +284,6 @@ type = "fetch"
 url = "github:notashelf/nvf"
 group = "desktop"
 
-[inputs.foundryvtt]
-url = "github:nix-foundryvtt/nix-foundryvtt"
-group = "services"
-
 [inputs.probe-rs-rules]
 url = "github:jneem/probe-rs-rules"
 group = "boards"

@@ -262,10 +262,6 @@ in {
       whisper.subtitles.enable = true;
       # Text-to-speech on the same card: T3 Code's spoken replies and calls.
       kokoro.enable = true;
-      foundryvtt = {
-        enable = false;
-        dataVolume = "/pool/configs/foundryvtt_a";
-      };
       postgres = {
         dataDir = "/pool/pgsql";
       };

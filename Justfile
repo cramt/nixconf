@@ -1,11 +1,3 @@
-# Foundry's zips are `requireFile` (a licensed download), so a cache is the only
-# place a build finds them. No host reads cramt.cachix.org anymore, so this
-# needs a new target before foundryvtt is enabled again anywhere.
-add_foundry_zips:
-    #!/usr/bin/env nu
-    ls ../nix-static/ | each { |it| nix-store --add-fixed sha256 $it.name } | each { |path| cachix push cramt $path }
-    null
-
 # Nix defaults to "one build per core, and every core inside each build", which
 # pins the machine for the whole deploy — fine on saturn, miserable on a laptop
 # you're still using. jobs * cores is the ceiling; the daemon honours both

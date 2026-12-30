@@ -13,7 +13,6 @@
     "felix": "github:cramt/felix",
     "fenix": "github:nix-community/fenix",
     "flake-parts": "github:hercules-ci/flake-parts",
-    "foundryvtt": "github:nix-foundryvtt/nix-foundryvtt",
     "gnome-shell": "github:GNOME/gnome-shell/51.2",
     "helium-browser": "github:schembriaiden/helium-browser-nix-flake",
     "hestia": "github:cramt/hestia-beta",
@@ -205,15 +204,6 @@
     "rev": "cd489559845d81f673a12885576016c65cbe9363",
     "narHash": "sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=",
     "lastModified": 1794427683
-  },
-  "foundryvtt": {
-    "type": "github",
-    "owner": "nix-foundryvtt",
-    "repo": "nix-foundryvtt",
-    "rev": "5abd0cfa0cdc93e69367ba6184f934bc1e42034b",
-    "narHash": "sha256-/uA4L0U03sQkWtnmKgBGnmXWO8NCYjbMsYbglzdSztU=",
-    "lastModified": 1796133861,
-    "public": true
   },
   "gnome-shell": {
     "type": "github",
