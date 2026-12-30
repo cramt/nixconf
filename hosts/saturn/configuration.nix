@@ -257,13 +257,6 @@ in {
         # Multiplayer sender names, and the server car mode's phone talks to.
         fork = true;
       };
-      # Upstream's unit is WantedBy=multi-user.target, so it's up from boot.
-      vintagestory = {
-        enable = false;
-        dataDir = "/srv/vintagestory";
-        admins = ["cramt"];
-        whitelist = ["Maladorra"];
-      };
       nixarr.enable = false;
       caddy = {
         enable = false;

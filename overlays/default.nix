@@ -12,10 +12,6 @@ inputs: [
   # and feed it to home-manager's own programs.noctalia module.
   inputs.noctalia-shell.overlays.default
 
-  # pkgs.vintagestoryPackages.<version>. Client (saturn) and server (luna) both
-  # use .latest so a `just update` moves them together.
-  inputs.vintagestory-nix.overlays.default
-
   # Pre-unlock the gpg agent by signing a throwaway payload before the TUI takes
   # over, so signing a commit from inside lazygit never needs a pinentry prompt
   # mid-TUI. Shadows pkgs.lazygit so every consumer gets the wrapper.

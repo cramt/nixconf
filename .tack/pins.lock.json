@@ -50,7 +50,6 @@
     "terranix": "github:cramt/terranix/empty-nested-types",
     "tezzeret": "github:cramt/tezzeret/shell",
     "triskaidekaphile": "github:cramt/triskaidekaphile",
-    "vintagestory-nix": "git+https://codeberg.org/PierreBorine/vintagestory-nix",
     "vixen-zed": "github:bearcove/vixen-zed",
     "winapps": "github:winapps-org/winapps",
     "zed-spade": "git+https://codeberg.org/spade-lang/zed-spade",
@@ -585,14 +584,6 @@
     "narHash": "sha256-TBjdp7U/Yl0SU18ABuozaK3YxVKcEkkBoViJ5usWXpE=",
     "lastModified": 1798311660,
     "public": true
-  },
-  "vintagestory-nix": {
-    "type": "git",
-    "url": "https://codeberg.org/PierreBorine/vintagestory-nix",
-    "ref": "HEAD",
-    "rev": "a42bfabf1a225e77c701dcfc847f8f004fe3aff4",
-    "narHash": "sha256-wsizM7Tc0EKMvZmMDHlPH2u7nT2EB12ppUqCj4rLL1A=",
-    "lastModified": 1797891603
   },
   "vixen-zed": {
     "type": "github",
