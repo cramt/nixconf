@@ -202,6 +202,19 @@ inputs: [
         };
     })
 
+  # nano 9.4 ships gnulib's open.c from its 2026-11-25 regression, which dropped
+  # <unistd.h> and so fails on close() wherever rpl_open gets compiled. Natively
+  # it never is; cross-configure (venus) guesses "no working fcntl.h" and
+  # replaces open. Seed glibc's native answer instead. Fixed in gnulib by
+  # https://git.savannah.gnu.org/cgit/gnulib.git/commit/?id=c73ea2687f88759a7f68f6f8a881b458b85520bd;
+  # drop once nixpkgs' nano is a release newer than 9.4.
+  (final: prev:
+    prev.lib.optionalAttrs (!prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform) {
+      nano = prev.nano.overrideAttrs (old: {
+        configureFlags = (old.configureFlags or []) ++ ["gl_cv_header_working_fcntl_h=yes"];
+      });
+    })
+
   (final: prev: {
     docker = prev.docker.override {
       buildxSupport = true;

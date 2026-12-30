@@ -21,8 +21,13 @@
     (lib.mkIf cfg.enable {
       programs.niri = {
         enable = true;
-        # v25.08; pairs with xwayland-satellite-stable for integrated XWayland.
-        package = pkgs.niri-stable;
+        # nixpkgs' niri (26.04), not niri-flake's niri-stable: that one is still
+        # v25.08, whose pipewire-rs (libspa-sys 0.8.0) now generates bindings that
+        # fail their own layout asserts (CI run 52640538998), and niri-flake hasn't
+        # had a commit since 2026-08-04. nixpkgs' is on cache.nixos.org. Back to niri-stable only if niri-flake
+        # moves it past 25.08. Integrated XWayland still pairs with
+        # xwayland-satellite-stable (hm-features/niri.nix).
+        package = pkgs.niri;
       };
 
       # Route the Settings portal interface to the gtk backend. niri-flake's
