@@ -76,14 +76,26 @@ inputs: [
   # Its scope is spliced for cross, which only works with the overlay applied
   # to a whole nixpkgs, so it gets a private instance: applying it to the
   # system pkgs would rebuild everything that links nix against Felix.
+  #
+  # LLVM 22, not nixpkgs' default 23: 23's new hand-written
+  # compiler-rt/lib/builtins/arm/divdf3.S
+  # (https://github.com/llvm/llvm-project/pull/179923) doesn't assemble with GNU
+  # as ("syntax error -- `ldr r6,=(.L_reciptbl-0x80)-(.L_get_reciptbl+8)'"),
+  # and the armv7l clang's compiler-rt-libc is cross-built with gcc. Nothing
+  # filed upstream as of 2026-12-30. Drop both _22s once a cross
+  # compiler-rt-libc for armv7l builds with the default llvmPackages.
   (final: prev: {
-    felix =
-      (import inputs.nixpkgs {
+    felix = let
+      felixPkgs = import inputs.nixpkgs {
         localSystem = final.stdenv.buildPlatform;
         crossSystem = final.stdenv.hostPlatform;
-        overlays = [inputs.felix.overlays.default];
-      })
-      .lix;
+        overlays = [
+          (_: p: {clangStdenv = p.llvmPackages_22.stdenv;})
+          inputs.felix.overlays.default
+        ];
+      };
+    in
+      felixPkgs.lix.override {llvmPackages = felixPkgs.llvmPackages_22;};
   })
 
   # Zed's Delta agent, as `zed-delta` (`delta` is git-delta).
