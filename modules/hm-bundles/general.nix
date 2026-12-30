@@ -27,6 +27,8 @@
       };
       home.packages = with pkgs; [
         git gnupg nushell zellij eza zoxide bat ripgrep sd fd wget unzip dnsutils jq gping httptap
+        # tree and killall came in with COSMIC before it left the fleet.
+        tree psmisc
       ]
       # nom is Haskell, and GHC doesn't cross-compile to venus's armv7l. A no-op
       # wherever the build machine can run the host's code, i.e. every native host.
