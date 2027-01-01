@@ -117,6 +117,23 @@ MIN_MDFCS=4
 # you as the table's archenemy, and neither is a fun coinflip.
 # Newline-separated; override for other people's decks.
 HOUSE_BANS="${MTG_HOUSE_BANS:-Sol Ring}"
+# The Game Changers list's "Permanent Fast Mana" category. Scryfall flags Game
+# Changers but not their category, and brackets 3-4 cap this one (3: none,
+# 4: at most three), so it lives here. Source: the Dec 14 2026 brackets update,
+# https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
+# Re-check at each panel check-in (next: 2027-03-08, 06-21, 10-04, 12-13).
+FAST_MANA_GAME_CHANGERS="Ancient Tomb
+Chrome Mox
+Gaea's Cradle
+Gemstone Caverns
+Grim Monolith
+Lion's Eye Diamond
+Mana Vault
+Mishra's Workshop
+Mox Amber
+Mox Diamond
+Mox Opal
+Serra's Sanctum"
 # Bump when the index gains or changes a field; `fresh` rebuilds on mismatch.
 INDEX_SCHEMA=5
 
@@ -356,6 +373,7 @@ cmd_check() {
 
   jq -n --argjson lines "$parsed" --argjson ident "$ident" --slurpfile idx "$INDEX" \
     --arg housebans "$HOUSE_BANS" \
+    --arg fastmana "$FAST_MANA_GAME_CHANGERS" \
     --argjson bracket "$bracket" \
     --argjson maxtapped "$MAX_TAPPED_LANDS" \
     --argjson minmdfc "$MIN_MDFCS" \
@@ -488,13 +506,17 @@ cmd_check() {
         )
       }
     | .game_changer_count = (.game_changers | length)
-    # Game Changers only ever set a *floor*. Mass land denial, early two-card
-    # combos and chained extra turns also push a deck up, and none of those are
+    | .fast_mana_game_changers =
+        ([ .game_changers[] | select(IN(($fastmana | split("\n"))[])) ])
+    | .fast_mana_count = (.fast_mana_game_changers | length)
+    # Game Changers only ever set a *floor*. Mass land denial, intended two-card
+    # combos and multiple extra turns also push a deck up, and none of those are
     # detectable from card data — a human still has to read the deck.
     | .min_bracket_from_game_changers =
         (if .game_changer_count == 0 then 1
-         elif .game_changer_count <= 3 then 3
-         else 4 end)
+         elif .game_changer_count <= 3 and .fast_mana_count == 0 then 3
+         elif .game_changer_count <= 6 and .fast_mana_count <= 3 then 4
+         else 5 end)
     | .errors = ((.unknown | length) + (.illegal | length)
                  + (.color_identity_violations | length)
                  + (.singleton_violations | length)
@@ -504,7 +526,7 @@ cmd_check() {
     | .legal = (.errors == 0)
     | .ok = (.legal and (.house_ban_violations | length) == 0)
     # Human-readable one-liner, duplicated to stderr by the caller. The script
-    # cannot check mass land denial, cheap combos, chained extra turns, or the
+    # cannot check mass land denial, two-card combos, multiple extra turns, or the
     # deckbuilding restriction a companion imposes — say so rather than let a
     # green verdict imply otherwise.
     | .verdict = (if .ok then "PASS" else
@@ -519,7 +541,7 @@ cmd_check() {
           (if (.companion_identity_violations|length) > 0 then "companion outside colour identity" else empty end),
           (if (.house_ban_violations|length) > 0 then "house ban: \(.house_ban_violations|join(", "))" else empty end)
         ] | join("; ")) end)
-    | .unchecked = "mass land denial, early two-card combos, chained extra turns, companion deckbuilding restriction"
+    | .unchecked = "mass land denial, intended two-card combos, more than one extra turn, companion deckbuilding restriction"
   ' >"$report"
 
   cat "$report"

@@ -13,8 +13,9 @@ Commander.
 
 What changes in Commander, and why it needs re-checking rather than recall: the bracket
 system originally restricted tutors at brackets 1–3. That restriction was **removed
-entirely** in October 2025. An agent working from memory would confidently enforce a rule
-that no longer exists. The Game Changers list has been revised four times since launch;
+entirely** in October 2025. In December 2026 brackets 2–4 were renamed and redefined and
+the old 4 and 5 merged. An agent working from memory would confidently enforce rules
+that no longer exist. The Game Changers list has been revised five times since launch;
 get it from `scryfall gamechangers`, never from a list written down anywhere.
 
 ## What good builders agree on: read `principles.md`
@@ -94,29 +95,46 @@ Icetill Explorer was in fetched EDHREC data and still left out.
 
 ## The bracket system
 
-Five brackets, set by WotC's Commander Format Panel. Still officially "beta"; the tag may
-drop during 2026. Rules below were current as of **August 2026**. If the conversation
-touches an edge case, re-check the official announcements.
+Five brackets, set by WotC's Commander Format Panel. Still officially "beta". Rules below
+are from the [December 14, 2026 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026),
+which renamed brackets 2–4, split the old bracket 3 across 3 and 4, and folded the old 4 and
+5 into a new 5. The panel checks in on 2027-03-08, 06-21, 10-04 and 12-13; after one of those
+dates, re-check the announcements before trusting this table.
 
-| # | Name | Game Changers | Mass land denial | Extra turns | Two-card infinite combos | Games usually last |
-|---|------|---------------|------------------|-------------|--------------------------|--------------------|
-| 1 | Exhibition | 0 | no | no | none intentional | 9+ turns |
-| 2 | Core | 0 | no | a few, never chained or looped | none intentional | 8+ turns |
-| 3 | Upgraded | up to 3 | no | low counts, never chained or looped | none cheap/early; a turn-6-or-later combo finish is fine | 6+ turns |
-| 4 | Optimized | unlimited | allowed | allowed | allowed | 4+ turns |
-| 5 | cEDH | unlimited | allowed | allowed | allowed | any turn |
+| # | Name | Game Changers | Mass land denial | Extra turns | Two-card combos | Turns of setup before losing |
+|---|------|---------------|------------------|-------------|-----------------|------------------------------|
+| 1 | Exhibition | 0 | no | at most one | none intended | ~9 |
+| 2 | Battlecruiser | 0 | no | at most one | none intended | ~8 |
+| 3 | Clash | up to 3, no Permanent Fast Mana | no | at most one | none intended | ~7 |
+| 4 | High-Power | up to 6, at most 3 Permanent Fast Mana | no | allowed | allowed | ~5 |
+| 5 | Unlimited | no limit | allowed | allowed | allowed | any |
 
+- **Old names mean old rules.** Someone saying "Core", "Upgraded", "Optimized", "high 3"
+  or "3.5" is using the pre-December-2026 system. The old bracket 3 with a fast combo
+  or a fourth Game Changer is roughly the new 4. Old 4 and cEDH are both the new 5, and
+  bracket 5 includes cEDH without being only cEDH.
+- **Game Changers come in five categories**: Disruption, Tutors, Resource Advantage,
+  Permanent Fast Mana and Combo Pieces. Only Permanent Fast Mana carries its own cap.
+  Scryfall flags Game Changers but not their category, so `scryfall check` keeps the
+  fast-mana list in the script and reports `fast_mana_game_changers`. **Sol Ring is
+  deliberately off the list**: the panel accepts one per deck (the house rule still bans it).
+- **Extra turns: "do you intend to take more than one?"** One Time Warp is fine at 1–3. Two
+  extra-turn cards, or one in a deck built to recur it, is not.
+- **Two-card combos are barred at 1–3 whatever the turn.** The old "a turn-6-or-later
+  finish is fine" carve-out at 3 is gone. The ban covers combos you *included on purpose*.
+  One that shows up by accident, or through an opponent's cards, is legal. Etiquette at
+  1–3 is still not to win with it.
 - **Tutors are unrestricted at every bracket.** Removed October 2025, on the reasoning that
-  the format's best tutors are already Game Changers.
+  the format's best tutors are already Game Changers. December 2026 made Tutors a Game
+  Changer category but added no tutor rule.
 - **Mass land denial** means destroying, exiling, bouncing, tapping down or otherwise
   altering the mana of **four or more lands per player without replacing them**. Armageddon,
-  Winter Orb and Blood Moon are the canonical examples. Absent from brackets 1–3.
+  Winter Orb and Blood Moon are the canonical examples. Only bracket 5 allows it.
 - **Game Changers set a floor, never a ceiling.** One Game Changer means the deck cannot be
-  bracket 1 or 2. Four means it is bracket 4 by rule, even if it plays like a 3.
-- **Brackets 4 and 5 share a rules set**; the difference is mindset. Bracket 5 is
-  metagame-aware and competitive.
-- **"Intentional" is load-bearing.** The lower brackets bar combos and extra-turn chains you
-  *built toward*; stumbling into one mid-game is fine.
+  bracket 1 or 2. Four, or any one Permanent Fast Mana card, means it is bracket 4 by rule,
+  even if it plays like a 3. Seven, or four fast mana, means 5.
+- **Pick the bracket before building.** The panel's advice, and the way to read every
+  rule above: brackets describe expectations, not strict rules.
 - **Bracket 1 can bend legality** by table agreement (un-cards and similar).
 - **Rule Zero still overrides everything.** Brackets are a shorthand for the pregame
   conversation, not a replacement for it.
@@ -217,7 +235,8 @@ Run `scryfall check <file> <bracket>` and resolve everything it reports:
   any number.
 - `total`: must be exactly 100 including the commander, or at least 100 under a commander
   with no maximum deck size (`max_size` null).
-- `house_ban_violations` and `game_changer_count` → bracket floor.
+- `house_ban_violations`, plus `game_changer_count` and `fast_mana_count` → bracket floor
+  (`min_bracket_from_game_changers`).
 
 **Read the verdict, not a projection of it.** `check` prints `PASS` or a one-line `FAIL: …`
 to **stderr** and exits non-zero, because piping stdout through `jq '{total, unknown,
@@ -228,7 +247,7 @@ identity violations was reported as validated because the projection omitted
 **Card count comes from `.total`, never `wc -l`.** Lines and cards differ the moment the
 list has a `3x Plains`.
 
-The script cannot see mass land denial, cheap combos, chained extra turns, or a companion's
+The script cannot see mass land denial, two-card combos, multiple extra turns, or a companion's
 deckbuilding restriction. It lists these in `.unchecked`; read the deck for them by hand
 before claiming a bracket.
 

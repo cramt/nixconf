@@ -321,14 +321,16 @@ go for it every game. *Maldhound, Snail, Trinket Mage, 3/3 Elk.*
 ## Brackets and power
 
 **Judge combos by speed, interaction windows and extra steps.** Two-card instant wins (Thassa's
-Oracle plus Demonic Consultation) leave no window and belong at 3+ even in a weak deck. A
+Oracle plus Demonic Consultation) leave no window and belong at 4+ even in a weak deck. A
 consistent four-piece combo is fine at 2-3, and multi-card jank combos end stalled bracket 2
 games. *Trinket Mage, 3/3 Elk, Snail, Decked Out.*
 
 **Rate a deck by its speed, its strongest repeatable play, and what it takes to answer it.**
 If a wipe and ordinary removal answer you, lean bracket 2; if it takes specific answers,
 bracket 3+. Game changers shouldn't consistently fire before turn 6 in bracket 3 or turn 8 in
-bracket 2. One Armageddon in a 98-land deck is still MLD. *Trinket Mage, 3/3 Elk, Maldhound.*
+bracket 2. One Armageddon in a 98-land deck is still MLD.
+(Since December 2026, any intended two-card combo is out of brackets 1–3, so a cheap
+one lands a deck in 4 by rule.) *Trinket Mage, 3/3 Elk, Maldhound.*
 
 **Brackets start the Rule Zero talk; they don't measure power.** A tuned bracket 2 deck beats
 an untuned bracket 3 one, and adding game changers to a deck with bad ratios does nothing. Tell
