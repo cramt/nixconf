@@ -68,7 +68,13 @@
       };
 
       environment.sessionVariables = {};
-      environment.systemPackages = [pkgs.comma pkgs.android-tools];
+      # No adb on cross-built hosts (venus): android-tools' Rust part
+      # (adbmdns) links its cargo build scripts with the target gcc, which
+      # rejects -m64, and a headless FPGA board never talks to a phone.
+      # Nothing upstream yet; add it back once nixpkgs' android-tools cross-builds.
+      environment.systemPackages =
+        [pkgs.comma]
+        ++ lib.optional (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform) pkgs.android-tools;
       # trippy needs cap_net_raw for ICMP; this option installs a setcap wrapper
       programs.trippy.enable = true;
       services.upower.enable = true;

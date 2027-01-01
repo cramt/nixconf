@@ -35,14 +35,26 @@ inputs: [
   # Its scope is spliced for cross, which only works with the overlay applied
   # to a whole nixpkgs, so it gets a private instance: applying it to the
   # system pkgs would rebuild everything that links nix against Felix.
+  #
+  # LLVM 22, not nixpkgs' default 23: 23's new hand-written
+  # compiler-rt/lib/builtins/arm/divdf3.S
+  # (https://github.com/llvm/llvm-project/pull/179923) doesn't assemble with GNU
+  # as ("syntax error -- `ldr r6,=(.L_reciptbl-0x80)-(.L_get_reciptbl+8)'"),
+  # and the armv7l clang's compiler-rt-libc is cross-built with gcc. Nothing
+  # filed upstream as of 2026-12-30. Drop both _22s once a cross
+  # compiler-rt-libc for armv7l builds with the default llvmPackages.
   (final: prev: {
-    felix =
-      (import inputs.nixpkgs {
+    felix = let
+      felixPkgs = import inputs.nixpkgs {
         localSystem = final.stdenv.buildPlatform;
         crossSystem = final.stdenv.hostPlatform;
-        overlays = [inputs.felix.overlays.default];
-      })
-      .lix;
+        overlays = [
+          (_: p: {clangStdenv = p.llvmPackages_22.stdenv;})
+          inputs.felix.overlays.default
+        ];
+      };
+    in
+      felixPkgs.lix.override {llvmPackages = felixPkgs.llvmPackages_22;};
   })
 
   # Zed's Delta agent, as `zed-delta` (`delta` is git-delta).
@@ -159,6 +171,36 @@ inputs: [
           inherit writeNu;
           writeNuBin = name: writeNu "/bin/${name}";
         };
+    })
+
+  # nano 9.4 ships gnulib's open.c from its 2026-11-25 regression, which dropped
+  # <unistd.h> and so fails on close() wherever rpl_open gets compiled. Natively
+  # it never is; cross-configure (venus) guesses "no working fcntl.h" and
+  # replaces open. Seed glibc's native answer instead. Fixed in gnulib by
+  # https://git.savannah.gnu.org/cgit/gnulib.git/commit/?id=c73ea2687f88759a7f68f6f8a881b458b85520bd;
+  # drop once nixpkgs' nano is a release newer than 9.4.
+  (final: prev:
+    prev.lib.optionalAttrs (!prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform) {
+      nano = prev.nano.overrideAttrs (old: {
+        configureFlags = (old.configureFlags or []) ++ ["gl_cv_header_working_fcntl_h=yes"];
+      });
+    })
+
+  # The armv7l clang's compiler-rt-libc is cross-built with gcc, and LLVM 23's
+  # new hand-written arm/divdf3.S (https://github.com/llvm/llvm-project/pull/179923)
+  # doesn't assemble with GNU as ("syntax error -- `ldr r6,=(.L_reciptbl-0x80)-...").
+  # COMPILER_RT_ARM_OPTIMIZED_FP=OFF builds the generic C routines instead.
+  # venus' systemd needs that clang through rust-bindgen. Nothing filed
+  # upstream as of 2026-12-30; drop once compiler-rt-libc cross-builds for
+  # armv7l without it. Felix's private nixpkgs doesn't get our overlays, so
+  # it pins LLVM 22 instead (above).
+  (final: prev:
+    prev.lib.optionalAttrs (prev.stdenv.hostPlatform.isAarch32 && !prev.stdenv.buildPlatform.canExecute prev.stdenv.hostPlatform) {
+      llvmPackages_23 = prev.llvmPackages_23.overrideScope (_: p: {
+        compiler-rt-libc = p.compiler-rt-libc.overrideAttrs (old: {
+          cmakeFlags = (old.cmakeFlags or []) ++ ["-DCOMPILER_RT_ARM_OPTIMIZED_FP=OFF"];
+        });
+      });
     })
 
   (final: prev: {

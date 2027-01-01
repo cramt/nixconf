@@ -23,11 +23,21 @@
       doCheck = false;
       doInstallCheck = false;
     });
+    # The CUDA wheels' METADATA carries a local version (2.15.0+cu132), which
+    # nixpkgs' new pythonMetadataCheckHook rejects against version = "2.15.0".
+    # Nothing upstream for torch-bin yet; other packages take the same opt-out
+    # (https://github.com/NixOS/nixpkgs/pull/608094). Drop once nixpkgs'
+    # torch-bin/torchvision-bin set dontCheckPythonMetadata or the hook ignores
+    # local versions. torch-bin itself, not just torch: torchvision-bin takes it
+    # by that name.
+    skipMetadataCheck = p: p.overridePythonAttrs (_: {dontCheckPythonMetadata = true;});
     python = pkgs.python3.override {
-      packageOverrides = _: super:
+      packageOverrides = self: super:
         {
-          torch = super.torch-bin;
-          torchvision = super.torchvision-bin;
+          torch-bin = skipMetadataCheck super.torch-bin;
+          torchvision-bin = skipMetadataCheck super.torchvision-bin;
+          torch = self.torch-bin;
+          torchvision = self.torchvision-bin;
         }
         // lib.genAttrs [
           "iopath"
