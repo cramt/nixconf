@@ -39,7 +39,7 @@
       if cfg.apiKeyFile != null
       then cfg.apiKeyFile
       else keyFile;
-    # Same reasoning for the management key: it gates /v0/management, which can
+    # Same reasoning for the management key: it gates the management API, which can
     # read the config (including the api key) and delete credentials. The server
     # bcrypt-hashes it in memory and never persists the hash back, so the
     # plaintext here stays the only copy.
@@ -156,7 +156,7 @@
     accountsHelper = pkgs.writeShellScriptBin "agent-accounts" ''
       set -euo pipefail
 
-      api="http://127.0.0.1:${toString cfg.port}/v0/management"
+      api="http://127.0.0.1:${toString cfg.port}/v8/management"
 
       mgmt_api() {
         ${lib.getExe pkgs.curl} -fsS --max-time 20 \
@@ -210,7 +210,7 @@
           # credential's live access token substituted for $TOKEN$, which is
           # also how the web panel gets them. OK/FAIL are the proxy's own
           # counters and reset when the service restarts.
-          accounts=$(mgmt_api "$api/auth-files" | ${lib.getExe pkgs.jq} -r '
+          accounts=$(mgmt_api "$api/credentials" | ${lib.getExe pkgs.jq} -r '
             def dash: if . == null or . == "" then "-" else . end;
             .files[] | [
               (.auth_index | dash),
@@ -231,7 +231,7 @@
               # Only Claude subscriptions have this endpoint; the other
               # providers stay "-" rather than guessing at an equivalent.
               if [ "$provider" = "claude" ]; then
-                quota=$(mgmt_api -X POST "$api/api-call" -H 'Content-Type: application/json' \
+                quota=$(mgmt_api -X POST "$api/requests/api-call" -H 'Content-Type: application/json' \
                   -d "{\"auth_index\":\"$idx\",\"method\":\"GET\",\"url\":\"https://api.anthropic.com/api/oauth/usage\",\"header\":{\"Authorization\":\"Bearer \$TOKEN\$\",\"anthropic-beta\":\"oauth-2025-04-20\"}}" || echo "")
                 IFS="$(printf '\t')" read -r session week resetsAt < <(
                   printf '%s' "$quota" | ${lib.getExe pkgs.jq} -r '
@@ -264,7 +264,7 @@
             -tui -password "$(cat ${lib.escapeShellArg mgmtKeyFile})"
           ;;
         key)
-          # For hitting /v0/management by hand, or piping: `... | wl-copy -n`.
+          # For hitting /v8/management by hand, or piping: `... | wl-copy -n`.
           if [ ! -s ${lib.escapeShellArg mgmtKeyFile} ]; then
             echo "no management key yet — the service generates it on first start" >&2
             exit 1

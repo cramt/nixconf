@@ -75,7 +75,7 @@
             url = lib.mkOption {
               type = lib.types.str;
               example = "http://127.0.0.1:8317";
-              description = "CLIProxyAPI base URL; t3code appends /v0/management itself.";
+              description = "CLIProxyAPI base URL; t3code appends the management path itself.";
             };
             managementKeyFile = lib.mkOption {
               type = lib.types.str;
