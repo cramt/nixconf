@@ -3,11 +3,25 @@
     options.myHomeManager.neovim.enable = lib.mkEnableOption "myHomeManager.neovim";
     config = lib.mkIf config.myHomeManager.neovim.enable {
       programs.neovide = { enable = true; settings = { fork = true; frame = "none"; vsync = false; }; };
-      stylix.targets.nvf = { enable = true; transparentBackground = true; };
+      # stylix's nvf target still sets nvf's deprecated vim.theme.name/transparent
+      # (a warning on every eval, https://github.com/nix-community/stylix/issues/2605).
+      # This is what it renders, on nvf's vim.theme.themes. Back to
+      # `stylix.targets.nvf = { enable = true; transparentBackground = true; }`
+      # once that's fixed.
+      stylix.targets.nvf.enable = false;
       programs.nvf = {
         enable = true;
         settings = {
           vim = {
+            theme = {
+              enable = true;
+              default = "base16";
+              themes.base16 = {
+                enable = true;
+                setupOpts = lib.filterAttrs (n: _: builtins.match "base0[0-9A-F]" n != null) config.lib.stylix.colors.withHashtag
+                  // { transparent = true; };
+              };
+            };
             luaConfigRC.no_fill_chars = ''
               vim.opt.fillchars = { eob = ' ', }
               vim.opt.shiftwidth = 4;
