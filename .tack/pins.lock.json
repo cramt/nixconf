@@ -51,7 +51,6 @@
     "tezzeret": "github:cramt/tezzeret/shell",
     "triskaidekaphile": "github:cramt/triskaidekaphile",
     "vixen-zed": "github:bearcove/vixen-zed",
-    "winapps": "github:winapps-org/winapps",
     "zed-spade": "git+https://codeberg.org/spade-lang/zed-spade",
     "zen-browser": "github:0xc000022070/zen-browser-flake"
   },
@@ -598,15 +597,6 @@
       "hash": "sha256-OyYTuNRtZx2u21A8lQBUpMEV8oDqzXhslUM5EhlWB24=",
       "outHash": "sha256-GNqTOdvTj7AqdTTBJR9kZh0bfs/4wJ+LI9L7TPnJp1Y="
     },
-    "public": true
-  },
-  "winapps": {
-    "type": "github",
-    "owner": "winapps-org",
-    "repo": "winapps",
-    "rev": "a8daa9046bb41d5182cd6790df49e041d6c9fc63",
-    "narHash": "sha256-27VSePY95EoM9Eyd4j6mTjYfwVnFiU3hBYdMQ0Xchf8=",
-    "lastModified": 1795694143,
     "public": true
   },
   "zed-spade": {

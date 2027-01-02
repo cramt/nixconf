@@ -159,10 +159,6 @@ group = "own"
 url = "github:cramt/m365-copilot-proxy"
 group = "own"
 
-[inputs.winapps]
-url = "github:winapps-org/winapps"
-group = "desktop"
-
 # Declarative Windows install ISOs from the stock Microsoft ISO; saturn's
 # Windows SSD is installed from one (docs/saturn-dual-boot.md). Our own
 # flake. No nixpkgs follows: its Windows cross-builds are only verified
