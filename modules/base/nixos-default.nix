@@ -77,21 +77,55 @@
       # holding 103k unrooted paths (133G) against 3 live generations.
       # Declared here rather than per-host so a new host can't inherit the
       # unbounded default by omission.
+      # Nightly, so a run only has a day of dead paths to delete: a weekly one
+      # left the min-free GC below to do the collecting, mid-deploy (saturn
+      # 2027-01-01 spent 40 min deleting between build and activation; luna's
+      # deploy waited 31 min on the GC lock on 2026-12-29). 02:30 finishes
+      # ahead of nix-optimise's 03:45, which then has less to hardlink.
       nix.gc = {
         automatic = true;
-        dates = "weekly";
-        options = "--delete-older-than 14d";
+        dates = "02:30";
+        # Generations are pruned by count below, not age: an age cutoff leaves
+        # a host nobody deployed for two weeks with no rollback target at all.
+        options = "";
+      };
+      systemd.services.nix-gc = {
+        # A closure deploy-rs or catch-up has copied but not activated yet is
+        # unrooted, so a GC in that window deletes it. A skipped night is
+        # picked up by the next one.
+        serviceConfig.ExecCondition = pkgs.writeShellScript "nix-gc-not-deploying" ''
+          ! ${pkgs.procps}/bin/pgrep -x 'activate-rs|deploy|nh|nixos-rebuild|switch-to-confi' >/dev/null &&
+            ! ${config.systemd.package}/bin/systemctl is-active -q catch-up.service
+        '';
+        # Five system generations is a few deploys of rollback (saturn makes
+        # ~2 a day); the 38 that 14d kept there held only 18G beyond the
+        # current system, but nothing needs them. As each profile's owner, so
+        # root leaves nothing of its own in a home.
+        preStart = ''
+          for p in /nix/var/nix/profiles/system /nix/var/nix/profiles/per-user/*/* /home/*/.local/state/nix/profiles/*; do
+            [[ -L $p && $p != *-link ]] || continue
+            ${pkgs.util-linux}/bin/runuser -u "$(stat -c %U "$p")" -- \
+              ${config.nix.package.out}/bin/nix-env -p "$p" --delete-generations +5
+          done
+        '';
       };
 
-      # A weekly timer can't help a single build that fills the disk between
-      # runs, so the daemon GCs mid-build once free space drops under min-free,
-      # instead of dying with ENOSPC part-way through a closure. Sized off the
-      # filesystem holding the store at boot, since one fixed pair can't fit
-      # both luna's 228G root and an SD card: the old 10G/50G kept a 98%-full
-      # luna permanently under min-free, and the daemon re-runs a full-store GC
-      # every 3% of shrinkage there. Each one deleted whatever deploy-rs had
-      # just copied over and not yet activated (2026-11-15 deploy, missing
-      # activate-rs).
+      # The nightly timer can't help a single build that fills the disk
+      # between runs, so the daemon GCs mid-build once free space drops under
+      # min-free, instead of dying with ENOSPC part-way through a closure.
+      # Builds wait on that GC's lock for as long as it runs, and it deletes
+      # until max-free is free or nothing dead is left, so it's an emergency
+      # brake: min-free is 5% of the store's filesystem up to 20G (big enough
+      # for the largest single build's output plus its /tmp build dir), and
+      # each firing frees at most 10G past it. The old 5%/15% asked saturn's
+      # 931G disk for 140G free on every firing, which sat at 94% and so
+      # deleted every dead path in the store, at ~1G/min under the daemon's
+      # idle IO class. Sized off the filesystem holding the store at boot,
+      # since one fixed pair can't fit both luna's 228G root and an SD card:
+      # the old 10G/50G kept a 98%-full luna permanently under min-free, and
+      # the daemon re-runs a full-store GC every 3% of shrinkage there. Each
+      # one deleted whatever deploy-rs had just copied over and not yet
+      # activated (2026-11-15 deploy, missing activate-rs).
       # Wanted by multi-user.target, not nix-daemon.service: Lix's socket is
       # Accept=yes, so each connection is a nix-daemon@ instance and the plain
       # service never starts. Hung off it, this never ran on luna, the
@@ -117,10 +151,15 @@
         };
         script = ''
           size=$(( $(stat -f -c '%b * %S' /nix/store) ))
+          gib=$(( 1024 * 1024 * 1024 ))
+          min_free=$(( size * 5 / 100 ))
+          (( min_free > 20 * gib )) && min_free=$(( 20 * gib ))
+          step=$(( size * 5 / 100 ))
+          (( step > 10 * gib )) && step=$(( 10 * gib ))
           mkdir -p /run/nix
           {
-            echo "min-free = $(( size * 5 / 100 ))"
-            echo "max-free = $(( size * 15 / 100 ))"
+            echo "min-free = $min_free"
+            echo "max-free = $(( min_free + step ))"
           } > /run/nix/free-space.conf
         '';
       };
