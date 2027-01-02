@@ -114,6 +114,21 @@
           chooser_cmd = "${lib.getExe pkgs.slurp} -f 'Monitor: %o' -or";
         };
       };
+      # xdpw exits if it can't reach PipeWire, and ours is the system-wide
+      # one, which a user unit can't order itself after. switch-to-configuration
+      # does the user units between stopping and starting system units, so a
+      # deploy that bumps pipewire has the portal's start job land while the
+      # socket is gone, fail, and roll the whole deploy back. So the switch
+      # leaves it alone, and its own Restart= waits out the outage instead of
+      # burning the default 5 starts in half a second.
+      systemd.user.services.xdg-desktop-portal-wlr = {
+        restartIfChanged = false;
+        serviceConfig.RestartSec = "2s";
+        unitConfig = {
+          StartLimitIntervalSec = 60;
+          StartLimitBurst = 15;
+        };
+      };
     };
   };
 }
