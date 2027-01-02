@@ -198,6 +198,13 @@
         # daemon instead (cachix did this: deploy 2026-10-13, flash-venus
         # 2026-11-07). One hour still covers back-to-back deploys.
         narinfo-cache-positive-ttl = 3600;
+        # Hosts substitute from luna over the tailnet, and tailscale drops
+        # packets to an offline peer rather than refusing them, so every
+        # connect to a powered-off luna runs out the timeout, five attempts per
+        # cache: 76s per substituter at Determinate's default 15s (Felix's 0
+        # leaves it to the kernel, 136s each as curl measured). A live one answers in ~0.1s
+        # even relayed; 5s makes a dead one cost 26s.
+        connect-timeout = 5;
         trusted-users = ["cramt" "root"];
         substituters = [
           "https://nvf.cachix.org"
