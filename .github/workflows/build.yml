@@ -39,7 +39,7 @@ jobs:
             -f state=pending -f context="Build & Cache" \
             -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
         with:
           # access-tokens authenticates flake input fetches. Anonymous
           # api.github.com allows 60 requests/hour per IP and Actions runners
@@ -62,9 +62,11 @@ jobs:
       # to ghcr. luna serves the same registry to the fleet. Paths an upstream
       # cache signed stay out of it, since every host has those caches anyway.
       # my-nixpkgs' CI pushes into the same package under its own roots.
-      # `oci` repeats myLib/site.nix's hestia.oci.
+      # `oci` repeats myLib/site.nix's hestia.oci. Pinned to the fork's main at
+      # the rev the `hestia` tack pin locks (the binary it runs), so a push to
+      # the fork can't change CI before a lock bump; dependabot moves it on.
       - &hestia
-        uses: cramt/hestia-beta@main
+        uses: cramt/hestia-beta@9b90f33d927ce8ceade5b76327f923e28a44553d # main
         with:
           binary: ${{ steps.hestia-bin.outputs.path }}
           oci: ghcr.io/cramt/nixconf/hestia
@@ -127,7 +129,7 @@ jobs:
           grep -x 'flags: .*F.*' /proc/sys/fs/binfmt_misc/qemu-aarch64
 
       - &reclaim-disk
-        uses: wimpysworld/nothing-but-nix@main
+        uses: wimpysworld/nothing-but-nix@c2e538c25cea44285bb375cfe0c0527ac905a2c3 # main
         # Build scratch lives on the /nix pool (build-dir below), so nothing
         # needs to be held back on / — every GB there belongs in the pool.
         # Rampage because some ubuntu-latest runners come with a 72G root
@@ -139,7 +141,7 @@ jobs:
           hatchet-protocol: rampage
 
       - &install-nix
-        uses: DeterminateSystems/nix-installer-action@main
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
         with:
           # build-dir: put builds on the reclaimed /nix pool, as
           # nothing-but-nix expects; it creates /nix/build but leaves the

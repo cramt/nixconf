@@ -1,0 +1,13 @@
+# Workflows pin every third-party action to a full commit SHA, so an upstream
+# push can't change CI under us. This is what still moves them: actions pinned
+# to a branch commit (`# main`) go to that branch's newest commit, tag-pinned
+# ones to the newest release, all in one weekly PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
