@@ -188,11 +188,18 @@
         })
       userConsumers;
 
-      # Defining systemd.user.services.<typo> would quietly create a stub unit.
-      assertions = lib.mapAttrsToList (unit: _: {
-        assertion = config.systemd.user.services.${unit}.serviceConfig ? ExecStart;
-        message = "myNixOS.secrets: userServices names `${unit}`, which isn't a user service with an ExecStart.";
-      }) userConsumers;
+      # Defining systemd.{user.,}services.<typo> would quietly create a stub unit.
+      assertions =
+        lib.mapAttrsToList (unit: _: {
+          assertion = config.systemd.user.services.${unit}.serviceConfig ? ExecStart;
+          message = "myNixOS.secrets: userServices names `${unit}`, which isn't a user service with an ExecStart.";
+        })
+        userConsumers
+        ++ map (unit: {
+          assertion = config.systemd.services.${unit}.serviceConfig ? ExecStart;
+          message = "myNixOS.secrets: services names `${unit}`, which isn't a system service with an ExecStart.";
+        })
+        consumers;
 
       myNixOS.secrets =
         lib.optionalAttrs (anyHmUser (hmEnabled ["bundles" "general"])) {
