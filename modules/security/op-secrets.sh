@@ -51,8 +51,16 @@ render() {
     mv -f "$new" "$path"
     echo new >"$status/$name"
   elif cmp -s "$new" "$path"; then
-    # Still apply owner/mode, in case only those changed.
-    mv -f "$new" "$path"
+    # Leave an unchanged file untouched: consumers watch it with PathChanged=
+    # units, which fire on any rename over it or chmod, so rewriting it on
+    # every run restarted them (my-nixpkgs' t3code-secrets try-restarted
+    # t3code, killing its agents, on each deploy that restarted op-secrets).
+    # Owner/mode still get applied when only those changed.
+    if [ "$(stat -c '%U %G %a' "$path")" = "$(stat -c '%U %G %a' "$new")" ]; then
+      rm -f "$new"
+    else
+      mv -f "$new" "$path"
+    fi
     echo same >"$status/$name"
   else
     mv -f "$new" "$path"
