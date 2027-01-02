@@ -61,6 +61,9 @@ in {
         "${host} (`${tailnetName}` on the tailnet) is ${role}."
         "${size}."
       ]
+      # 40 failed `wl-copy` calls on luna: agents followed the global "wl-copy it" rule on a box with no session.
+      ++ lib.optional (!graphical)
+      "No Wayland session here, so `wl-copy` can't reach Alex: where the global rules say wl-copy, put the command in a code block in your reply instead."
       ++ lib.optional (builder != null)
       "Build-pool member (up to ${toString builder.maxJobs} of other hosts' nix builds at once): load you didn't start is normal."
       ++ [
