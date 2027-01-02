@@ -94,8 +94,11 @@
         tmp=$(mktemp "${bin}.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
 
-        if curl --fail --silent --show-error "${url}" -o "$tmp" \
-          && expected=$(curl --fail --silent --show-error "${url}.sha256") \
+        # Capped under the unit's 90s start timeout, which this runs inside:
+        # a stalled fetch would otherwise get the whole start killed instead
+        # of falling back. The 29 MB binary takes ~1s from luna.
+        if curl --fail --silent --show-error --connect-timeout 10 --max-time 60 "${url}" -o "$tmp" \
+          && expected=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 15 "${url}.sha256") \
           && actual=$(sha256sum "$tmp") \
           && [ "''${actual%% *}" = "''${expected%% *}" ]; then
           chmod 0755 "$tmp"
