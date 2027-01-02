@@ -73,9 +73,8 @@ in {
   hmModules.features.ssh = { config, lib, pkgs, ... }:
   let
     sshTargets = {
-      luna = "-t cramt@${site.luna_internal_address} -A";
+      luna = "-t cramt@luna.${site.tailnet_domain} -A";
       remote_luna = "-t cramt@${site.ip} -p 2269 -A";
-      jump = "ao@161.35.219.109 -A";
     };
     sshTargetPackages = builtins.mapAttrs (name: value: pkgs.writeScriptBin "ssh_${name}" "ssh ${value}") sshTargets;
     sshTargetDesktops =
@@ -121,7 +120,7 @@ in {
             };
             # Named Host aliases so plain `ssh luna` etc. resolve.
             "luna" = {
-              HostName = site.luna_internal_address;
+              HostName = "luna.${site.tailnet_domain}";
               User = "cramt";
               ForwardAgent = true;
             };
