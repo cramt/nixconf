@@ -24,7 +24,7 @@ jobs:
       hosts: ${{ steps.gen.outputs.hosts }}
       after_hosts: ${{ steps.gen.outputs.after_hosts }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Dispatched runs (from update.yml) create check suites GitHub doesn't
       # associate with PRs, so the update PR would show no checks at all.
@@ -112,7 +112,7 @@ jobs:
     timeout-minutes: 350
     steps:
       - &checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # A leg whose runner is another system's (ci.nix's `emulate`, today
       # phone-*: aarch64 plus androidenv's x86_64-only SDK) builds that system
