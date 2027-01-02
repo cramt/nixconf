@@ -52,7 +52,7 @@
               tls {
                 get_certificate tailscale
               }
-              @offTailnet not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+              @offTailnet not remote_ip ${lib.concatStringsSep " " site.tailnet_cidrs}
               respond @offTailnet 403
               ${directives}
             '';

@@ -67,12 +67,17 @@
             };
           })
           cfg.applicationUsers;
+        # Tailnet and LAN only. postgres.${site.domain} points straight at the
+        # home line and 5432 reached luna from the internet: 1270 rejected logins
+        # from ~20 public IPs in the 8 days before 2027-01-02. With no hba line
+        # for them, outside clients are turned away before any password check.
         authentication = lib.strings.concatMapStrings (x:
           if x.open
           then ""
-          else ''
-            hostssl ${x.name} ${x.name} 0.0.0.0/0 scram-sha-256
-          '')
+          else
+            lib.concatMapStrings (cidr: ''
+              hostssl ${x.name} ${x.name} ${cidr} scram-sha-256
+            '') ([site.lan_cidr] ++ site.tailnet_cidrs))
         cfg.applicationUsers;
         dataDir = cfg.dataDir;
       };
