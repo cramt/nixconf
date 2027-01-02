@@ -181,7 +181,7 @@
         };
         script = let
           prometheus = "http://127.0.0.1:${toString config.port-selector.ports.prometheus}";
-          mgmt = "http://127.0.0.1:${toString hmCfg.myHomeManager.cli-proxy-api.port}/v0/management";
+          mgmt = "http://127.0.0.1:${toString hmCfg.myHomeManager.cli-proxy-api.port}/v8/management";
         in ''
           set -euo pipefail
           key=$(cat ${keyFile})
@@ -199,14 +199,14 @@
               [$r | to_entries[] | select(($l[.key] // 0) > 0.05)] | min_by(.value) | .key // ""
             else "" end')
           echo "soonest reset with quota left: ''${first:-none}"
-          curl -fsS --max-time 10 -H "Authorization: Bearer $key" ${mgmt}/auth-files |
+          curl -fsS --max-time 10 -H "Authorization: Bearer $key" ${mgmt}/credentials |
             jq -c --arg first "$first" '.files[] | select(.provider == "claude")
               | {name, want: (if .email == $first then 10 else 0 end), have: (.priority // 0)}
               | select(.want != .have)' |
             while read -r f; do
               curl -fsS --max-time 10 -X PATCH -H "Authorization: Bearer $key" \
                 -H 'Content-Type: application/json' \
-                --data "$(jq -c '{name, priority: .want}' <<<"$f")" ${mgmt}/auth-files/fields >/dev/null
+                --data "$(jq -c '{name, priority: .want}' <<<"$f")" ${mgmt}/credentials/fields >/dev/null
               echo "priority $(jq -r '"\(.have) -> \(.want)"' <<<"$f")"
             done
         '';
