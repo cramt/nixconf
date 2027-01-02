@@ -25,7 +25,20 @@ let
         inputs.deploy-rs.overlays.default
         (final: prev: {
           deploy-rs = {
-            inherit (basePkgs) deploy-rs;
+            # v1.0.0's activate writes the cancel file before it rolls back, so
+            # the client exits, its ssh session closes and the rollback dies
+            # half way: profile reset, old system never switched to (saturn,
+            # 2027-01-02 11:38). https://github.com/serokell/deploy-rs/issues/411,
+            # fixed by #412. Drop once nixpkgs' deploy-rs is past 1.0.0.
+            deploy-rs = basePkgs.deploy-rs.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [
+                (basePkgs.fetchpatch {
+                  url = "https://github.com/serokell/deploy-rs/commit/80e48e420aa2ccffdb37cca09bce9b877607af6c.patch";
+                  includes = [ "src/bin/activate.rs" ];
+                  hash = "sha256-2QR5CDRxxRy0maGjCnrtF/uyBrYGDBEiGTj5v3EjodM=";
+                })
+              ];
+            });
             inherit (prev.deploy-rs) lib;
           };
         })
@@ -47,10 +60,35 @@ let
     # alone. Whoever runs `just deploy` builds, and the closure is copied.
     remoteBuild = false;
 
-    profiles.system.path =
-      (deployLibs.${hostSystem name}).activate.nixos
-        inputs.self.nixosConfigurations.${name};
+    # deploy-rs's activate.nixos, plus a timeout on the switch (catch-up's
+    # client has the same). switch-to-configuration waits on its start jobs
+    # with no limit, and a start job on a unit that Requires= a crash-looping
+    # one never ends: the restarts keep re-queuing it under the same job id.
+    # luna's 2027-01-01 rollback sat 4 hours on bazarr-api that way, holding
+    # the switch lock against the next deploy.
+    profiles.system.path = let
+      nixos = inputs.self.nixosConfigurations.${name};
+      inherit (nixos.config.boot) loader;
+    in
+      ((deployLibs.${hostSystem name}).activate.custom // {
+        dryActivate = "$PROFILE/bin/switch-to-configuration dry-activate";
+        boot = "$PROFILE/bin/switch-to-configuration boot";
+        test = "$PROFILE/bin/switch-to-configuration test";
+      })
+      nixos.config.system.build.toplevel
+      ''
+        # work around https://github.com/NixOS/nixpkgs/issues/73404
+        cd /tmp
+
+        timeout ${toString switchTimeout} $PROFILE/bin/switch-to-configuration switch
+
+        # https://github.com/serokell/deploy-rs/issues/31
+        ${lib.optionalString loader.systemd-boot.enable
+          "sed -i '/^default /d' ${loader.efi.efiSysMountPoint}/loader/loader.conf"}
+      '';
   };
+
+  switchTimeout = 900;
 
   # Over the tailnet, so a deploy works the same from off the home network.
   nodes = lib.mapAttrs
@@ -108,8 +146,10 @@ in
     # luna starts a lot of heavy units in one go (postgres, jellyfin,
     # the *arrs), and deploy-rs' 240s/30s defaults are sized for
     # a machine that activates in seconds. Too short and magic rollback reverts
-    # a perfectly good deploy just for being slow.
-    activationTimeout = 900;
+    # a perfectly good deploy just for being slow. The client waits through
+    # the switch and, when it fails, the rollback's switch, each bounded by
+    # switchTimeout, so it doesn't walk away mid-rollback.
+    activationTimeout = 2 * switchTimeout + 60;
     confirmTimeout = 120;
 
     inherit nodes;

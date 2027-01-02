@@ -18,7 +18,7 @@ activate() {
   # A deploy-rs profile brings its own activation, which also fixes up
   # systemd-boot's default entry. A system from `nh os switch` has none, which
   # is why activate-rs can't do this: its rollback runs the previous
-  # generation's deploy-rs-activate. 900 s is deploy.nix's activationTimeout.
+  # generation's deploy-rs-activate. 900 s is deploy.nix's switchTimeout.
   if [ -x "$1/deploy-rs-activate" ]; then
     PROFILE=$profile timeout 900 "$1/deploy-rs-activate"
   else

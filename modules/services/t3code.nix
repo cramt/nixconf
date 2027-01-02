@@ -299,6 +299,16 @@
           };
         };
 
+        # A switch leaves the running server alone. Restarting it kills every
+        # agent session on the host mid-turn (six subagents on saturn on
+        # 2027-01-02), and a rollback would start the old build against a
+        # database the new one already migrated forward, which it refuses
+        # ("does not support database migration 192"): luna's t3code looped
+        # 1328 times after its 2027-01-01 rollback. A new build goes live on
+        # the next restart (reboot, crash, a changed secret setting, or
+        # `systemctl --user restart t3code` when no agent is mid-task).
+        systemd.user.services.t3code.restartIfChanged = false;
+
         # Pinned rather than hash-assigned: clients get bookmarked/typed by
         # hand, so the port has to be the same everywhere and stable across
         # renames. 3773 is upstream's own default. Still goes through

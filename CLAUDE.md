@@ -172,5 +172,7 @@ Cloudflare (DNS, email routing, workers) is Nix in `infra/`, rendered by terrani
 - Alex runs the deploy herself (wl-copy it when ready) — `just deploy` for the fleet, `nh os switch` for the local host alone. After she deploys, verify: ssh in, `systemctl --failed`, journalctl on the touched services.
 - A deploy also reaches the hosts that were off, later and unattended (Catch-up, above). `ssh root@luna catch-up-record clear $(date +%s) <host>` withdraws one that shouldn't.
 - deploy-rs activates with magic rollback: a host that loses its network mid-activation reverts itself. A deploy that "hung then rolled back" means the new config broke connectivity, not that deploy-rs failed.
+- Each switch a deploy runs (the new config, and the rollback's) is killed after `switchTimeout` (900 s, `modules/flake/deploy.nix`), so a start job stuck behind a crash-looping unit fails the deploy instead of holding `/run/nixos/switch-to-configuration.lock`.
+- A deploy never restarts `t3code.service` (`restartIfChanged = false`: it would kill every agent session on the host). A new T3 Code build goes live on the next restart: `systemctl --user -M cramt@ restart t3code` when no agent is mid-task.
 - Editing a 1Password secret in place requires restarting `op-secrets`, not just the consuming service (it then try-restarts the secret's `services`).
 - Secrets go through `myNixOS.secrets` / `op-secrets` (token at `/etc/opnix-token`) — never interactive `op` prompts.
