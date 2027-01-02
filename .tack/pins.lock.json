@@ -580,9 +580,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "triskaidekaphile",
-    "rev": "841bdb8d10d4d687e29ba4035150f31b6a8c0057",
-    "narHash": "sha256-Ix7WSudjrezbvUSvcch4H2Yo0hnWzOzCmhbUf6+lsUg=",
-    "lastModified": 1798676010,
+    "rev": "dd3f28696c5c24339861fe621c19bd4b5bdc867e",
+    "narHash": "sha256-TurUm+/RMNyid15W1WDyyURfkFFG5H42q3yPNSOIihg=",
+    "lastModified": 1798888248,
     "public": true
   },
   "vixen-zed": {
