@@ -380,11 +380,16 @@
         Unit = {
           Description = "CLIProxyAPI — pooled Claude accounts behind a local Anthropic-compatible endpoint";
           After = ["network.target"];
+          # It waits for a key file someone else writes by failing until it
+          # exists, which takes longer than the default five starts in 10s.
+          StartLimitIntervalSec = 0;
         };
         Service = {
           ExecStart = "${startScript}";
           Restart = "always";
           RestartSec = 2;
+          RestartSteps = 5;
+          RestartMaxDelaySec = "1min";
         };
         Install.WantedBy = ["default.target"];
       };

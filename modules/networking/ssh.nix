@@ -162,11 +162,16 @@ in {
             Description = "1Password (desktop app and SSH agent)";
             PartOf = ["graphical-session.target"];
             After = ["graphical-session.target"];
+            # Five quick exits (a burst of store changes) would otherwise
+            # hit the default start limit and leave ssh keyless until a relogin.
+            StartLimitIntervalSec = 0;
           };
           Service = {
             ExecStart = "/run/current-system/sw/bin/1password --silent";
             Restart = "always";
             RestartSec = 2;
+            RestartSteps = 5;
+            RestartMaxDelaySec = "30s";
           };
           Install.WantedBy = ["graphical-session.target"];
         };

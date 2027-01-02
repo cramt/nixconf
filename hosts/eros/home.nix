@@ -266,11 +266,17 @@ in {
       Description = "eros couch shell — wofi app launcher loop";
       PartOf = ["sway-session.target"];
       After = ["sway-session.target"];
+      # A kiosk nobody relogs into: the default five starts in 10s (wofi
+      # failing while sway settles, say) would leave the TV on a bare
+      # desktop for good.
+      StartLimitIntervalSec = 0;
     };
     Service = {
       ExecStart = "${couchShell}";
       Restart = "always";
       RestartSec = 1;
+      RestartSteps = 5;
+      RestartMaxDelaySec = "10s";
     };
     Install.WantedBy = ["sway-session.target"];
   };

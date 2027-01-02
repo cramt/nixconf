@@ -125,12 +125,20 @@
           # Apps only show a tray icon if something takes it when they start.
           Before = [ "xdg-desktop-autostart.target" ];
           X-Restart-Triggers = [ "${checkedShell}" ];
+          # A GPU that's still gone fails the next starts too, and the default
+          # five in 10s would leave the session with no shell until a relogin.
+          StartLimitIntervalSec = 0;
         };
         Service = {
           ExecStart = lib.getExe tezzeret-shell;
           # Always: Amane leaves on a lost GPU, which it can't recover from.
           Restart = "always";
+          # Quick the first time, then backing off; capped low because the
+          # step count only resets on a manual start, so it creeps up over a
+          # long session.
           RestartSec = 1;
+          RestartSteps = 5;
+          RestartMaxDelaySec = "10s";
           # Apps started from the launcher outlive it.
           KillMode = "process";
         };

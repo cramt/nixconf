@@ -86,6 +86,11 @@ in {
               wantedBy = ["multi-user.target"];
               wants = ["network-online.target"];
               after = ["network-online.target"];
+              # It lists ghcr at startup and exits if it can't, so a boot
+              # without DNS or a route yet used to burn the default five starts
+              # in ~5s and leave the host without its cache until a reboot.
+              # Retry forever instead, backing off to once a minute.
+              unitConfig.StartLimitIntervalSec = 0;
               # Public package: anonymous pulls, read-only.
               environment.HESTIA_OCI = h.oci;
               serviceConfig = {
@@ -108,6 +113,8 @@ in {
                   ++ ["--reload-interval" "60"]);
                 Restart = "always";
                 RestartSec = 1;
+                RestartSteps = 6;
+                RestartMaxDelaySec = "1min";
                 DynamicUser = true;
                 RuntimeDirectory = "hestia-${system}";
               };
