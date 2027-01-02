@@ -30,7 +30,11 @@
         "roomList\\1\\description" = "General Room";
       };
     });
+    # envsubst renders an unset variable as empty, so a renamed 1Password
+    # field would start the server with an empty password.
     render = pkgs.writeShellScript "servatrice-render-config" ''
+      set -eu
+      : "''${COCKATRICE_PASSWORD:?is unset or empty in the cockatriceEnv secret}"
       ${pkgs.envsubst}/bin/envsubst '$COCKATRICE_PASSWORD' < ${configTemplate} > /run/servatrice/servatrice.ini
     '';
   in {
