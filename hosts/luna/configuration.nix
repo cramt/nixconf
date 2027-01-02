@@ -44,6 +44,13 @@ in {
   # its non-ECC DIMMs, so DRAM bit flips still won't show here.
   hardware.rasdaemon.enable = true;
 
+  # The primary server, and the Dec 28 hard lockup sat dead for half an hour
+  # (11:39 to 12:08) until a power cycle. No neverSleep: a tower with nothing that would suspend it.
+  myNixOS.unattended = {
+    enable = true;
+    watchdog = "iTCO_wdt";
+  };
+
   # luna hung on 2026-12-29 17:07 with MemAvailable at 1 GB and load 37 (agent
   # builds: one `tri build` alone held 7.4 GB), journal cut off mid-line, no
   # oops: with no swap at all the kernel thrashes page cache instead of

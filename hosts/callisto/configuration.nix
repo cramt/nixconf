@@ -98,20 +98,11 @@
   # codex ships enabled in t3code, but there's no codex CLI to run.
   services.t3code.providers.codex = false;
 
-  # A builder that sleeps is a builder that times out the pool's probes.
-  services.logind.settings.Login = {
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
-    HandleLidSwitchDocked = "ignore";
-    HandleSuspendKey = "ignore";
-    HandleHibernateKey = "ignore";
-    IdleAction = "ignore";
-  };
-  systemd.sleep.settings.Sleep = {
-    AllowSuspend = "no";
-    AllowHibernation = "no";
-    AllowSuspendThenHibernate = "no";
-    AllowHybridSleep = "no";
+  # Nobody's at the desk when it wedges or the lid gets shut.
+  myNixOS.unattended = {
+    enable = true;
+    watchdog = "iTCO_wdt";
+    neverSleep = true;
   };
 
   # Its own hestia daemon (~0.9 GB RSS at peak) so the cache survives luna
