@@ -85,6 +85,9 @@
           reference = cfg.clientKey;
           owner = cfg.user;
           mode = "0400";
+          # Skipped, not failed, until the key is rendered, and started
+          # once it lands (a first boot, or a key added after the session).
+          userServices = ["moonlight-pairing"];
         };
 
         # Moonlight rewrites Moonlight.conf as it runs (host addresses, app
