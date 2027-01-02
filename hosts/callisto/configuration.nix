@@ -92,6 +92,8 @@
         # Nobody is ever logged in to 1Password here.
         onDiskSshKey.enable = true;
       };
+      # Agents capped so the pool's two slots and sshd keep their memory.
+      agent-limits.enable = true;
     };
   };
 

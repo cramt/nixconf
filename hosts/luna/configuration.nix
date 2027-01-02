@@ -222,6 +222,14 @@ in {
         # Multiplayer sender names, and the server car mode's phone talks to.
         fork = true;
       };
+      # Agents capped below what the media stack and the pool need. Measured
+      # 2027-01-02: system.slice holds ~2.5G anon steady without nix-daemon,
+      # the t3code server peaks at 1.9G, and whisper/hestia/grafana at ~1G
+      # each (bazarr's 9.2G memory.peak is mostly page cache, 0.45G anon).
+      agent-limits = {
+        enable = true;
+        reserve.systemMiB = 8192;
+      };
       nixarr.enable = true;
       # Kobl host runner. Home on /pool: jobs clone repos and build in there.
       koblet = {
