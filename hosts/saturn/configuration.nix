@@ -198,13 +198,7 @@ in {
   systemd.tmpfiles.rules = ["z / 0755 root root - -"];
 
   nix = {
-    settings = let
-      caches = ["https://cache.nixos.org/" "http://192.168.0.103:5000/" "http://192.168.0.106:5000/"];
-    in {
-      # this doesnt work when the hosts arent available https://github.com/NixOS/nix/issues/6901
-      # should only be using this strategy on the server
-      #trusted-substituters = caches;
-      #substituters = caches;
+    settings = {
       experimental-features = ["nix-command" "flakes"];
       extra-platforms = config.boot.binfmt.emulatedSystems;
     };

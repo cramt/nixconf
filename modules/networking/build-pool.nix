@@ -235,8 +235,9 @@
           };
         };
 
-        # Lix's build hook re-reads the machine list for every derivation and
-        # only skips a dead builder for that one derivation, so a static list
+        # Nix's build hook (Determinate Nix here) is started per derivation,
+        # re-reads the machine list each time and only skips a dead builder
+        # for that one derivation, so a static list
         # with a powered-off peer costs a connect timeout per uncached build.
         # Listing only the peers that answer right now makes offline ones free.
         #
