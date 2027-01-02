@@ -256,10 +256,12 @@
     "type": "github",
     "owner": "numtide",
     "repo": "iets",
-    "rev": "d694b8524636cd7097a81709541d2d13e635d905",
-    "narHash": "sha256-FMlnKHJraEHzu9hnuUD0qBBT+xU7g0/bPi/FCT/4Yjk=",
-    "lastModified": 1798705254,
-    "public": true
+    "rev": "0e8784f745197ccae9d8e8fda2e0db5c2136d7a3",
+    "narHash": "sha256-h79WbLKIh53AZrM+dLIU8SzFK0YYgxNhSDFepmgl+8A=",
+    "lastModified": 1798310418,
+    "public": true,
+    "tag": "v0.5.1",
+    "version": "0.5.1"
   },
   "iets-tri": {
     "type": "github",

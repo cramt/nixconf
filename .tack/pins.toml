@@ -390,12 +390,12 @@ group = "sources"
 type = "fetch"
 
 # iets: numtide's Rust Nix evaluator, as a CLI next to nix (not nix.package).
-# Tracks main because import-from-derivation (numtide/iets#816) landed after
-# v0.3.0 and stylix's palette.json needs it. Switch to `tag = "v{version}"`
-# once a release past v0.3.0 is out.
+# Follows release tags; stylix's palette.json needs import-from-derivation
+# (numtide/iets#816), which every release since v0.4.0 has.
 [inputs.iets]
 url = "github:numtide/iets"
 group = "tooling"
+tag = "v{version}"
 
 [inputs.nix-grpc-store]
 url = "github:Mic92/nix-grpc-store"
