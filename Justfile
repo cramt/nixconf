@@ -266,7 +266,12 @@ deploy *names:
       # evaluation peaks at several GB. Each host's own magic rollback still
       # guards it.
       nixpkgs=$(just _nixpkgs)
-      for h in "${hosts[@]}"; do
+      # This machine last, for the same tailscaled reason: from luna, luna
+      # would otherwise sit between callisto and saturn.
+      order=()
+      for h in "${hosts[@]}"; do [ "$h" = "$(hostname)" ] || order+=("$h"); done
+      for h in "${hosts[@]}"; do [ "$h" != "$(hostname)" ] || order+=("$h"); done
+      for h in "${order[@]}"; do
         echo ">> deploying $h" >&2
         if "${shim[@]}" nix run -f "$nixpkgs" deploy-rs -- --skip-checks --targets ".#$h" -- \
             --fallback --max-jobs "$jobs" --cores {{cores}} |& tee "$tmp/deploy-$h.log" >&2; then
