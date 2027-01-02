@@ -156,7 +156,7 @@
     accountsHelper = pkgs.writeShellScriptBin "agent-accounts" ''
       set -euo pipefail
 
-      api="http://127.0.0.1:${toString cfg.port}/v0/management"
+      api="http://127.0.0.1:${toString cfg.port}/v8/management"
 
       mgmt_api() {
         ${lib.getExe pkgs.curl} -fsS --max-time 20 \

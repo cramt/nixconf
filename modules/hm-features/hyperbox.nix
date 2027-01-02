@@ -215,6 +215,11 @@ in {
         systemd.user.services.hyperbox-keyring = {
           Unit.Description = "Secret Service keyring for headless Hyperbox";
           Service = {
+            # Ready once it owns the Secret Service name, not when it forks: the seed
+            # ordered After= this otherwise races the claim and secret-tool fails with
+            # "The name is not activatable" (nothing on the session bus activates it).
+            Type = "dbus";
+            BusName = "org.freedesktop.secrets";
             ExecStart = "${keyringStart}";
             Restart = "on-failure";
           };
