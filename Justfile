@@ -43,6 +43,20 @@ deploy *names:
     #!/usr/bin/env bash
     set -euo pipefail
     started=$(date +%s)
+
+    # One deploy per machine at a time: two racing each other (2026-12-20,
+    # saturn twice a minute apart) fight over the same switches and catch-up
+    # records. The lock file says who holds it. The detached unit below can't
+    # inherit our fd, so the caller lets go just before starting it and the
+    # unit takes it back, waiting a little for that handover.
+    lock=${XDG_RUNTIME_DIR:-/tmp}/just-deploy.lock
+    exec 9<>"$lock"
+    handover=0; [ -z "${JUST_DEPLOY_DETACHED:-}" ] || handover=30
+    if ! flock -w "$handover" 9; then
+      echo "another deploy is running here: $(cat "$lock" 2>/dev/null || echo '(no details)')" >&2
+      exit 1
+    fi
+    echo "pid $$${JUST_DEPLOY_UNIT:+ in user unit $JUST_DEPLOY_UNIT}, since $(date -d "@$started" '+%F %T'): deploy {{names}}" > "$lock"
     just _patched
 
     # One tab-separated line per target: name, kind, address.
@@ -104,11 +118,13 @@ deploy *names:
     if [ -z "${JUST_DEPLOY_DETACHED:-}" ] && $self; then
       unit="deploy-$(date +%s)"
       since=$(date '+%Y-%m-%d %H:%M:%S')
-      journalctl --user -f -o cat -u "$unit" --since "$since" & follow=$!
+      journalctl --user -f -o cat -u "$unit" --since "$since" 9>&- & follow=$!
       trap 'systemctl --user stop "$unit"; kill "$follow" 2>/dev/null; exit 130' INT
       rc=0
+      # The unit takes the lock over (above).
+      exec 9>&-
       systemd-run --user --quiet --wait --collect --same-dir --unit="$unit" \
-        -E PATH="$PATH" -E JUST_DEPLOY_DETACHED=1 ${SSH_AUTH_SOCK:+-E SSH_AUTH_SOCK} \
+        -E PATH="$PATH" -E JUST_DEPLOY_DETACHED=1 -E JUST_DEPLOY_UNIT="$unit" ${SSH_AUTH_SOCK:+-E SSH_AUTH_SOCK} \
         just on= jobs={{jobs}} cores={{cores}} builder={{builder}} deploy "${rest[@]}" || rc=$?
       sleep 1; kill "$follow" 2>/dev/null || true
       exit "$rc"
@@ -145,11 +161,20 @@ deploy *names:
     jobs="{{jobs}}"
     [ -n "$jobs" ] || jobs=$(nproc | awk '{n = int($1 / 4); print (n < 1 ? 1 : n)}')
     failed=()
+    # What happened to each target, for the summary at the end.
+    declare -A result=()
+    for n in "${rest[@]}"; do [ -e "$tmp/$n" ] || result[$n]="offline"; done
 
     if [ ${#hosts[@]} -gt 0 ]; then
       # This deploy replaces whatever an earlier one left for these hosts. A
       # host ignores a record older than its last switch anyway, so failing
-      # here is no reason to stop.
+      # here is no reason to stop. Withdrawn up front rather than per host as
+      # each one lands: catch-up's client relies on the deploy withdrawing
+      # before it looks for an attempt (_catch-up/client.sh). The old ones are
+      # kept here to put back for any host this run doesn't deploy after all.
+      ssh_keeper "cd /var/lib/catch-up-server/records 2>/dev/null || exit 0
+        for h in ${hosts[*]}; do [ ! -e \$h ] || echo \"\$h \$(cat \$h)\"; done" > "$tmp/old-records" \
+        || echo ">> couldn't read old catch-up records on $keeper" >&2
       ssh_keeper catch-up-record clear "$started" "${hosts[@]}" \
         || echo ">> couldn't clear old catch-up records on $keeper" >&2
       # One that's activating its record right now would fight deploy-rs over
@@ -232,28 +257,49 @@ deploy *names:
       fi
       # deploy-rs's first evaluations would only repeat one still going
       [ -z "$prewarm" ] || wait "$prewarm" || true
-      # --rollback-succeeded false: by default one host failing to activate
-      # revokes every host this run already switched, so a home-manager clobber
-      # on saturn put luna back on its old system too. Each host's own magic
-      # rollback still guards it.
-      "${shim[@]}" nix run -f "$(just _nixpkgs)" deploy-rs -- --skip-checks --rollback-succeeded false --targets "${hosts[@]/#/.#}" -- \
-        --fallback --max-jobs "$jobs" --cores {{cores}} || { failed+=("hosts"); ok=false; }
+      # One deploy-rs per host: given them all, it stops at the first that
+      # fails and never tries the rest (2027-01-01: luna failed, saturn was
+      # never attempted), and by default also revokes the ones it already
+      # switched. One at a time, not in parallel: deploying the machine this
+      # runs on restarts its tailscaled, which would cut every other host's
+      # activation mid-confirm and magic-roll it back, and each run's
+      # evaluation peaks at several GB. Each host's own magic rollback still
+      # guards it.
+      nixpkgs=$(just _nixpkgs)
+      for h in "${hosts[@]}"; do
+        echo ">> deploying $h" >&2
+        if "${shim[@]}" nix run -f "$nixpkgs" deploy-rs -- --skip-checks --targets ".#$h" -- \
+            --fallback --max-jobs "$jobs" --cores {{cores}} |& tee "$tmp/deploy-$h.log" >&2; then
+          result[$h]=deployed
+        else
+          why=$(grep -a '\[ERROR\]' "$tmp/deploy-$h.log" | tail -n1 | sed 's/.*\[ERROR\] *//' | cut -c1-240 || true)
+          result[$h]="FAILED: ${why:-deploy-rs exited non-zero, its output is above}"
+          failed+=("$h"); ok=false
+        fi
+      done
       t2=$(date +%s.%N)
       build_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", b - a }')
       deploy_s=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", b - a }')
       report "$builder" "$ok"
     fi
 
-    # After the hosts, whatever happened to them: a phone doesn't depend on any.
-    # arcanix-rebuild takes no build flags, so the cap goes in through NIX_CONFIG.
-    for p in "${phones[@]}"; do
-      echo ">> $p"
-      NIX_CONFIG=$'max-jobs = '"$jobs"$'\ncores = {{cores}}' \
-        nix run .#arcanix-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" || failed+=("$p")
+    # A host that was online but didn't deploy gets back whatever record it
+    # had, so this run costs it nothing it would otherwise have caught up to.
+    # It gets no record of this deploy: a failed activation would just fail
+    # again unattended, and it needs eyes anyway (the summary names it).
+    for h in "${hosts[@]}"; do
+      [ "${result[$h]:-}" != deployed ] || continue
+      read -r _ at path < <(grep "^$h " "$tmp/old-records" 2>/dev/null) || continue
+      if ssh_keeper catch-up-record set "$at" "$h" "$path" >&2; then
+        result[$h]+="; its earlier catch-up record ($path) is back"
+      else
+        result[$h]+="; its earlier catch-up record couldn't be put back"; failed+=("catch-up:$h")
+      fi
     done
 
-    # Last, so a closure that's slow or broken holds up nobody who is online,
-    # and a keeper deployed just now already has catch-up-record.
+    # Before the phones, which can take an hour: a phone that hangs (or gets
+    # killed) must not cost the offline hosts their records, as 2027-01-01's
+    # did. A keeper deployed just now already has catch-up-record.
     leave() {
       local h=$1 path
       path=$(nix build --no-link --print-out-paths --fallback --max-jobs "$jobs" --cores {{cores}} \
@@ -263,10 +309,12 @@ deploy *names:
       fi
       ssh_keeper catch-up-record set "$started" "$h" "$path" || return 1
       echo ">> $h is offline, left $path on $keeper for it" >&2
+      result[$h]="offline, left on $keeper for catch-up"
     }
     if [ ${#skipped[@]} -gt 0 ]; then
       if ! ssh_keeper 'command -v catch-up-record' >/dev/null; then
         echo ">> $keeper can't take records (offline, or not deployed with catch-up yet)" >&2
+        for h in "${skipped[@]}"; do result[$h]="offline, NO catch-up record ($keeper can't take one)"; done
         failed+=("${skipped[@]/#/catch-up:}")
       else
         if command -v tri >/dev/null && [ "{{builder}}" = tri ]; then
@@ -274,10 +322,80 @@ deploy *names:
             $(printf '.#deploy.nodes.%s.profiles.system.path ' "${skipped[@]}") \
             || echo ">> tri build failed; nix builds what's missing" >&2
         fi
-        for h in "${skipped[@]}"; do leave "$h" || failed+=("catch-up:$h"); done
+        for h in "${skipped[@]}"; do
+          leave "$h" || { result[$h]="offline, NO catch-up record (its closure didn't build or copy)"; failed+=("catch-up:$h"); }
+        done
       fi
     fi
 
+    # A phone's APKs built for another system (t3code-fork-android: its SDK
+    # only runs on x86_64) can't be built on the phone, so one CI hasn't
+    # pushed to hestia yet made the phone download 1.3 GiB of build inputs and
+    # fail on "platform mismatch" (2026-12-21, 12-29, 2027-01-02). Those get
+    # built here and put on the keeper, whose harmonia the phone also
+    # substitutes from (modules/phone/my-nixpkgs.nix). Prints why not on failure.
+    site=$(nix eval --json -f myLib/site.nix)
+    hestia_x86=$(jq -r '"http://\(.hestia.host).\(.tailnet_domain):\(.hestia.ports."x86_64-linux")"' <<<"$site")
+    keeper_cache=$(jq -r '"https://\(.catch_up.host).\(.tailnet_domain):\(.catch_up.port)"' <<<"$site")
+    served() { local base=${2#/nix/store/}; curl -sf -m 10 -o /dev/null "$1/${base%%-*}.narinfo"; }
+    foreign_apks() {
+      local p=$1 apks drv out roots=/nix/var/nix/gcroots/phone-apks/$1 rooted=false
+      apks=$(nix eval --json ".#arcanixConfigurations.$p" --apply '
+        c: let sys = c._module.args.pkgs.stdenv.hostPlatform.system; in
+        map (a: { drv = a.apk.drvPath; out = "${a.apk}"; })
+          (builtins.filter (a: a.apk ? drvPath && a.apk.system != sys) c.config.android.packages)') \
+        || { echo "its packages didn't evaluate"; return 1; }
+      while read -r drv out; do
+        [ -n "$drv" ] || continue
+        served "$hestia_x86" "$out" && continue
+        echo ">> $p: ${out#/nix/store/*-} isn't in hestia yet, building it here for $keeper to serve" >&2
+        nix build --no-link --fallback --max-jobs "$jobs" --cores {{cores}} "$drv^*" >&2 \
+          || { echo "${out#/nix/store/*-} isn't in hestia and didn't build here"; return 1; }
+        # Rooted before the copy, as catch-up-record does: luna collects
+        # garbage by itself when its disk runs low.
+        $rooted || ssh_keeper "rm -rf $roots && mkdir -p $roots" \
+          || { echo "${out#/nix/store/*-} isn't in hestia, and $keeper is out of reach"; return 1; }
+        rooted=true
+        ssh_keeper "ln -sfnT $out $roots/${out#/nix/store/}" || true
+        if [ "$(hostname)" != "$keeper" ]; then
+          nix copy --no-check-sigs --substitute-on-destination --to "ssh-ng://$keeper_ssh" "$out" >&2 \
+            || { echo "${out#/nix/store/*-} isn't in hestia and didn't copy to $keeper"; return 1; }
+        fi
+        served "$keeper_cache" "$out" \
+          || { echo "${out#/nix/store/*-} is on $keeper but its cache at $keeper_cache doesn't serve it"; return 1; }
+      done < <(jq -r '.[] | "\(.drv) \(.out)"' <<<"$apks")
+    }
+
+    # arcanix-rebuild reaches the phone with plain `ssh` from PATH and takes
+    # no ssh options, so keepalives go in through a wrapper there: on
+    # 2027-01-01 the session went silent when the switch restarted the
+    # phone's sshd and tailscaled, and sat for an hour and a half. The
+    # timeout is for whatever else hangs; a big APK download takes minutes.
+    mkdir "$tmp/ssh"
+    printf '#!/bin/sh\nexec %q -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$@"\n' "$(command -v ssh)" > "$tmp/ssh/ssh"
+    chmod +x "$tmp/ssh/ssh"
+    phone_timeout=60m
+    # arcanix-rebuild takes no build flags, so the cap goes in through NIX_CONFIG.
+    for p in "${phones[@]}"; do
+      echo ">> $p" >&2
+      if ! why=$(foreign_apks "$p"); then
+        echo ">> $p skipped: $why" >&2
+        result[$p]="skipped: $why"; failed+=("$p"); continue
+      fi
+      rc=0
+      PATH="$tmp/ssh:$PATH" NIX_CONFIG=$'max-jobs = '"$jobs"$'\ncores = {{cores}}' \
+        timeout --kill-after=1m "$phone_timeout" \
+        nix run .#arcanix-rebuild -- switch --flake ".#$p" --target-host "root@$(field "$p" 3)" \
+        |& tee "$tmp/phone-$p.log" >&2 || rc=$?
+      case $rc in
+        0) result[$p]=deployed ;;
+        124|137) result[$p]="FAILED: timed out after $phone_timeout"; failed+=("$p") ;;
+        *) result[$p]="FAILED: $(grep -av '^\s*$' "$tmp/phone-$p.log" | tail -n1 | cut -c1-240)"; failed+=("$p") ;;
+      esac
+    done
+
+    echo ">> summary" >&2
+    for n in "${rest[@]}"; do printf '  %-10s %s\n' "$n" "${result[$n]:-not attempted}" >&2; done
     if [ ${#failed[@]} -gt 0 ]; then
       echo "failed: ${failed[*]}" >&2
       exit 1

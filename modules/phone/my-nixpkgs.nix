@@ -28,6 +28,11 @@ in
         # the ARM leg doesn't push them again. Without it the 2026-12-30
         # deploy failed on t3code-fork-android: "don't know how to build".
         "http://${site.hestia.host}.${site.tailnet_domain}:${toString site.hestia.ports.x86_64-linux}?trusted=true&priority=31"
+        # ...and luna's own store (catch-up's harmonia), for an APK newer
+        # than CI has pushed: `just deploy` builds it on the deploying
+        # machine and copies it there first, since the phone can't build an
+        # x86_64 derivation ("platform mismatch", 2027-01-02).
+        "https://${site.catch_up.host}.${site.tailnet_domain}:${toString site.catch_up.port}?trusted=true&priority=32"
       ];
       # No negative narinfo cache: a deploy that runs before CI pushes a path
       # would otherwise hold that miss for Nix's default hour, and the redeploy
