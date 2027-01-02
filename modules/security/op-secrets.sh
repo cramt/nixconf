@@ -86,4 +86,18 @@ if [ ${#failed[@]} -gt 0 ]; then
   echo "op-secrets: failed: ${failed[*]}" >&2
   exit 1
 fi
+
+# Only after every read succeeded: a secret dropped from the config would
+# otherwise sit on disk forever, and an unused secret is just exposure. The
+# dir holds nothing but renders (a *.new is one a killed run left behind).
+declare -A wanted=()
+while read -r name; do wanted[$name]=1; done < <(jq -r .name "$manifest")
+while IFS= read -r -d '' f; do
+  name=${f##*/}
+  if [ -z "${wanted[$name]:-}" ]; then
+    echo "op-secrets: removing $name, no longer configured"
+    rm -f -- "$f"
+  fi
+done < <(find "$dir" -mindepth 1 -maxdepth 1 ! -type d -print0)
+
 echo "op-secrets: rendered $(jq -s length "$manifest") secrets"
