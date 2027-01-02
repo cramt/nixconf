@@ -413,9 +413,6 @@ in {
   # Enable the OpenSSH daemon.
   # services.openssh.enable = true;
 
-  # Open ports in the firewall.
-  networking.firewall.allowedTCPPorts = [8080]; # tmp
-
   # luna's root is a 250G SSD that holds the store, docker and a 2G+ t3code
   # sqlite; journald's default (10% of the fs) let it reach 3.9G while the
   # disk sat at 98%.
@@ -432,11 +429,6 @@ in {
   # Or disable the firewall altogether.
   # networking.firewall.enable = false;
 
-  # lg-b4-re first-boot (docs/first-boot.md Phase 1): slopbro/dangbro root the
-  # TV over LAN by having it pull an HTTP payload back from this host. Default
-  # inbound-deny was silently dropping those requests. LAN-only exposure, no
-  # auth on that port while it's listening, but nothing listens on it outside
-  # a rooting session. Remove once the B4 is rooted for good.
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions
   # on your system were taken. It‘s perfectly fine and recommended to leave
