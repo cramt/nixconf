@@ -11,6 +11,9 @@
     ...
   }: let
     cfg = config.myNixOS.unattended;
+    watchdogRule = ''
+      SUBSYSTEM=="watchdog", DRIVERS=="${cfg.watchdog}", SYMLINK+="watchdog-unattended"
+    '';
   in {
     options.myNixOS.unattended = {
       enable = lib.mkEnableOption "myNixOS.unattended";
@@ -41,9 +44,20 @@
         # systemd picks /dev/watchdog0 by default, and which driver gets 0 is
         # probe order: on luna it's mei_wdt (Intel AMT), which is ALARMONLY and
         # never resets anything. A name by driver pins the one that reboots.
-        services.udev.extraRules = ''
-          SUBSYSTEM=="watchdog", DRIVERS=="${cfg.watchdog}", SYMLINK+="watchdog-unattended"
-        '';
+        services.udev.extraRules = watchdogRule;
+        # A switch reloads udev rules but replays no events, so on a running
+        # host the link (and with it PID 1's watchdog) only appeared at the next
+        # reboot: luna and callisto had neither after the 2027-01-02 deploy.
+        systemd.services.watchdog-unattended-link = {
+          wantedBy = ["multi-user.target"];
+          after = ["systemd-udevd.service"];
+          restartTriggers = [watchdogRule];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${config.systemd.package}/bin/udevadm trigger --settle --subsystem-match=watchdog --action=add";
+          };
+        };
         systemd.settings.Manager = {
           # PID 1 reopens a missing device until udev makes the link, so no
           # ordering is needed.
