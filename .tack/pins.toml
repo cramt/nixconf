@@ -200,9 +200,12 @@ follows = { nixpkgs-lib = "nixpkgs" }
 
 # Upstream Rust toolchains with per-target rust-std. nixpkgs' rustc ships no
 # wasm32-wasip2 std and no wasm-component-ld, which is what Zed builds dev
-# extensions against; without them Zed falls back to `rustup target add` and
-# dies because there's no rustup. https://github.com/zed-industries/zed/issues/42353
-# Drop back to pkgs.{cargo,rustc,rustfmt} if nixpkgs ever ships wasip2.
+# extensions against (and packages/mkZedExtension.nix builds with). Zed used to
+# fall back to `rustup target add` and die with no rustup
+# (https://github.com/zed-industries/zed/issues/42353); since zed#56090 it
+# skips that, but the build still needs a wasip2 std. Drop back to
+# pkgs.{cargo,rustc,rustfmt} if nixpkgs ever ships wasip2 (1.100.1 has only
+# wasm32-unknown-unknown); koblet's toolchain would still need this pin.
 [inputs.fenix]
 url = "github:nix-community/fenix"
 group = "tooling"
