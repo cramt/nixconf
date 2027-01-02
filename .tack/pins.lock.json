@@ -111,9 +111,9 @@
     "type": "github",
     "owner": "cramt",
     "repo": "defenestrate",
-    "rev": "73f549f63acacd158d2e200556cb9c3c3e8fba07",
-    "narHash": "sha256-adzU8X/62ExDl85pLAQ13PIwFpZUDRbc5QyQ92pJNAs=",
-    "lastModified": 1798203015,
+    "rev": "40681b738e6cea381b550899a2da94bd89f0563b",
+    "narHash": "sha256-k1P5iDVtKnx2Jtzus64wPDKICfrIGjvo5eUxi4FSsxU=",
+    "lastModified": 1798884046,
     "public": true
   },
   "delta-nix": {

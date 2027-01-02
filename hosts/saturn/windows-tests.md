@@ -57,6 +57,33 @@ that broke. This boot tests the loop:
     `default apps:` line this logon, and no `SystemSettings` process is
     hanging around (`Get-Process SystemSettings`). Quote both.
 
+## New in this build: Smart App Control off, password never expires (defenestrate 40681b7)
+
+On 2027-01-02 Windows came up grey: Smart App Control had moved itself from
+evaluation to enforcing, and Code Integrity refused userinit's start of the
+unsigned `defenestrate-shell.exe` right after logon (3077, 0xc0e90002),
+while its cloud lookup still had no network. Nothing reached `shell.log`.
+The same morning the password had expired (Windows' 42-day default).
+`dfnstrate update` now writes SAC off into the offline SYSTEM hive, and the
+boot queue's new `password` action makes the password never expire. If the
+shell still doesn't start, the logon task logs why and starts explorer.
+
+53. **SAC is off.** `HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy`:
+    quote `VerifiedAndReputablePolicyState` (should be 0), `SAC_PreviousState`
+    and `SAC_EnforcementReason`. Also quote any CodeIntegrity/Operational
+    3077 or 3033 since this boot naming `defenestrate-shell`
+    (`Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3077,3033; StartTime=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime}`);
+    there should be none.
+54. **The password never expires.** `net user cramt` says "Password expires
+    Never"; `net accounts` says "Maximum password age (days): Unlimited".
+    Quote both, and `boot-machine.log`'s `password` lines (`cramt's password
+    expires: never`).
+55. **The shell started.** `shell.log` has this logon's `started` line (quote
+    it, with the boot time), and `boot-user.log` has no `SHELL MISSING` line
+    for this logon. If it does have one, quote it and the lines after it
+    (the Code Integrity reason and SAC's value): that's the fallback, and
+    explorer should be running (`Get-Process explorer`).
+
 ## New in this build: Shut down, and no hibernation (defenestrate 6e4c252)
 
 On 2026-12-06 `dfnstrate update` refused the volume as "hibernated". It
